@@ -842,6 +842,64 @@ async function recapShots(page, { accountIds }) {
 }
 
 /** The same budget with ABT and, with its files blocked, without. */
+/** A car loan of its own, made here so the other shots' sidebars stay as they are. */
+async function loanShot(page, { budgetId }) {
+	const plan = {
+		rate: 0.059,
+		daycount: "monthly",
+		interestDay: 1,
+		payment: 480,
+		paymentDay: 15,
+		interestPayee: "Lender",
+	};
+	const id = await page.evaluate(
+		async ([plan, budgetId]) => {
+			const send = window.$send;
+			const loan = await send("account-create", { name: "Car Loan", offBudget: true });
+			const lender = await send("payee-create", { name: "Lender" });
+			const payment = await send("payee-create", { name: "Car Payment" });
+			const row = (date, amount, payee) => ({
+				id: crypto.randomUUID(),
+				account: loan,
+				date,
+				amount,
+				payee,
+				cleared: true,
+			});
+			let balance = -2240000;
+			const added = [row("2025-06-01", balance, lender)];
+			for (let i = 1; i <= 12; i++) {
+				const month = new Date(Date.UTC(2025, 5 + i, 1)).toISOString().slice(0, 7);
+				const interest = Math.round((balance * plan.rate) / 12);
+				added.push(row(`${month}-01`, interest, lender));
+				balance += interest;
+				if (`${month}-15` <= "2026-06-24") {
+					added.push(row(`${month}-15`, plan.payment * 100, payment));
+					balance += plan.payment * 100;
+				}
+			}
+			await send("transactions-batch-update", { added });
+			const plans = JSON.stringify({ [loan]: plan });
+			localStorage.setItem(`local:loan-payoff-plans:${budgetId}`, plans);
+			await send("preferences/save", { id: "abt:loan-payoff-plans", value: plans });
+			localStorage.setItem("local:loan-payoff", "true");
+			await send("preferences/save", { id: "abt:loan-payoff", value: "true" });
+			return loan;
+		},
+		[plan, budgetId],
+	);
+	const button = () => page.getByRole("button", { name: "Payoff", exact: true });
+	await visit(page, `${BASE}/accounts/${id}`, button);
+	await button().click();
+	await page.locator(".lp figure.pc").waitFor();
+	await page.mouse.move(700, 30);
+	await page.waitForTimeout(800);
+	const panel = "[data-abt-side-drawer-sidebar]";
+	await shot(page, "loan-payoff-preview", panel, { room: 0, cutout: true, height: 690 });
+	await annotate(page, [".lp__hero", ".lp__progress", ".lp__chart", ".lp__next"]);
+	await shot(page, "loan-payoff", panel, { room: 0, cutout: true, height: 690 });
+}
+
 async function heroShots(page) {
 	await page.setViewportSize({ width: 1500, height: 853 });
 	const open = async () => {
@@ -1322,5 +1380,6 @@ async function shoot(page, seeded) {
 		await sidebarShots(page);
 		await inspectorShots(page, seeded);
 		await recapShots(page, seeded);
+		await loanShot(page, seeded);
 	}
 }

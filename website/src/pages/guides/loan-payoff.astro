@@ -1,6 +1,9 @@
 ---
 import Base from "../../layouts/Base.astro";
 import "../../styles/docs.css";
+
+const base = import.meta.env.BASE_URL;
+const shot = `${base}images/guides/loan-payoff.png`;
 ---
 
 <Base
@@ -41,7 +44,15 @@ import "../../styles/docs.css";
 
 		<section class="docs__section">
 			<h2>Reading the plan</h2>
-			<ul>
+			<div class="docs__stage docs__stage--card">
+				<img
+					src={shot}
+					width="350"
+					height="690"
+					alt="The loan payoff panel with numbered callouts on the payoff month, the paid-off bar, the balance chart and the next payment"
+				/>
+			</div>
+			<ol>
 				<li>
 					<strong>Paid off by</strong> is the month of the last payment, with how long that is from
 					now and the interest still to come.
@@ -58,7 +69,7 @@ import "../../styles/docs.css";
 					<strong>Next payment</strong> splits your next payment into what goes to the principal
 					and what goes to interest.
 				</li>
-			</ul>
+			</ol>
 		</section>
 
 		<section class="docs__section">
