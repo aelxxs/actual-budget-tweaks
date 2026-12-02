@@ -178,6 +178,21 @@ export async function importStoredSettings(data: Record<string, unknown>): Promi
 }
 
 /**
+ * Empties every ABT key in the open budget, for every user, and stops syncing until the reload.
+ * Actual can't delete a preference row, so null is as far as it goes.
+ */
+export async function clearBudgetSettings(): Promise<void> {
+	paused = true;
+	await pulling;
+	const prefs = await send<Record<string, string | null | undefined>>("preferences/get");
+	for (const id of Object.keys(prefs)) {
+		if (id.startsWith(PREFIX) && prefs[id] != null) {
+			await send("preferences/save", { id, value: null });
+		}
+	}
+}
+
+/**
  * Settings follow the open budget: missing values use defaults, never another budget's cache.
  * On a shared budget each person's look and feel is their own, while the
  * budget's data (groups, colours, icons) is everyone's. Browser storage stays the cache that

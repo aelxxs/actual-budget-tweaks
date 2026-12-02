@@ -10,6 +10,7 @@
 		type PageSetting,
 	} from "@features/index";
 	import { applySettingChange } from "@features/runtime";
+	import { clearBudgetSettings } from "@features/settings-sync";
 	import { setAbtEnabled } from "@lib/abt-enabled";
 	import { DESKTOP_QUERY } from "@lib/actual/pages";
 	import {
@@ -35,6 +36,7 @@
 		RotateCcw,
 		Megaphone,
 		Star,
+		Trash2,
 		Upload,
 	} from "@lucide/svelte";
 	import { onMount, tick } from "svelte";
@@ -60,6 +62,9 @@
 	let importStatus = $state<"" | "success" | "error">("");
 	let showResetDialog = $state(false);
 	let showOffDialog = $state(false);
+	let showRemoveDialog = $state(false);
+	let removing = $state(false);
+	let removeFailed = $state(false);
 	let moreOpen = $state(false);
 	let moreActionsEl: HTMLDivElement;
 	/** Where the support popover is open from: the header's menu or the footer link. */
@@ -95,6 +100,19 @@
 		turningOff = true;
 		await setAbtEnabled(false);
 		location.reload();
+	}
+
+	async function removeFromBudget() {
+		removing = true;
+		removeFailed = false;
+		try {
+			await clearBudgetSettings();
+			await setAbtEnabled(false);
+			location.reload();
+		} catch {
+			removing = false;
+			removeFailed = true;
+		}
 	}
 	let resetting = $state(false);
 
@@ -507,6 +525,12 @@
 				{@render menuItem(Heart, "Support ABT", () => (supportOpen = "header"))}
 				<div class="abt-menu__sep"></div>
 				{@render menuItem(RotateCcw, "Reset to defaults…", () => (showResetDialog = true))}
+				{@render menuItem(
+					Trash2,
+					"Remove from this budget…",
+					() => (showRemoveDialog = true),
+					true,
+				)}
 				{@render menuItem(Power, "Turn off ABT", () => (showOffDialog = true), true)}
 			</div>
 		{/if}
@@ -790,6 +814,51 @@
 			</button>
 			<button type="button" class="abt-btn abt-tone-danger" disabled={turningOff} onclick={turnOff}>
 				{turningOff ? "Turning off…" : "Turn off"}
+			</button>
+		{/snippet}
+	</Dialog>
+{/if}
+
+{#if showRemoveDialog}
+	<Dialog
+		title="Remove ABT from this budget?"
+		label="Remove ABT from this budget"
+		alert
+		busy={removing}
+		onClose={() => (showRemoveDialog = false)}
+	>
+		<div class="abt-dialog__body dialog-text">
+			<p>
+				Clears everything ABT saved in this budget: settings, icons, category colours, account
+				groups, shortcuts and loan plans. On a shared budget, that includes everyone's.
+			</p>
+			<p>
+				ABT then turns off in this browser so nothing is saved again. Actual keeps the emptied
+				entries, with no data in them.
+			</p>
+			<p>Export your settings first if you might want them back. The page reloads afterwards.</p>
+			{#if removeFailed}
+				<p class="dialog-error">
+					Something went wrong and ABT is still on. Reload the page and try again.
+				</p>
+			{/if}
+		</div>
+		{#snippet footer()}
+			<button
+				type="button"
+				class="abt-btn"
+				disabled={removing}
+				onclick={() => (showRemoveDialog = false)}
+			>
+				Cancel
+			</button>
+			<button
+				type="button"
+				class="abt-btn abt-tone-danger"
+				disabled={removing}
+				onclick={removeFromBudget}
+			>
+				{removing ? "Removing…" : "Remove and turn off"}
 			</button>
 		{/snippet}
 	</Dialog>
@@ -1337,6 +1406,10 @@
 		gap: var(--abt-space-3);
 		font-size: var(--abt-text-md);
 		line-height: 1.5;
+	}
+
+	.dialog-error {
+		color: var(--color-errorText);
 	}
 
 	.dialog-text p {
