@@ -18,7 +18,7 @@
   <h3 align="center">Actual Budget Tweaks</h3>
 
   <p align="center">
-     A community-built collection of 30+ tweaks for Actual Budget: themes, layout, readability and workflow tools you turn on one at a time.
+     A community-built collection of 30+ tweaks for Actual Budget: themes, layout, readability and workflow tools, each with its own switch.
     <br />
     <a href="https://abt.alexis.lol"><strong>Website</strong></a>
     ·
@@ -52,7 +52,7 @@
 
 ## About the project
 
-Adds optional themes, layout controls and workflow tools to Actual Budget. Each one is a setting you turn on, and Actual works as before with it off.
+Adds themes, layout controls and workflow tools to Actual Budget. Each one is a setting with its own switch, and Actual works as before with it off.
 
 - **Themes:** browse community themes, or build your own in the palette editor, with separate light and dark picks.
 - **Live sidebar:** live balances, account groups, search and pinned shortcuts, as a standard sidebar or an icon bar.
