@@ -3,6 +3,7 @@ import { createElement, createToolbarButton } from "@lib/dom/dom";
 import { watchDom } from "@lib/dom/dom-watcher";
 import { Page, matchesPage } from "@lib/actual/pages";
 import { getValue, setValue } from "@lib/store";
+import { UUID } from "@lib/ids";
 import {
 	ACCOUNT_CELL,
 	AUTO_SIZER,
@@ -96,7 +97,11 @@ const widthsCache = new Map<string, StoredWidths>();
 let header: HTMLElement | null = null;
 let headerColumns = "";
 
-const routeKey = () => `${location.pathname}${location.search}${location.hash}`;
+const ACCOUNT_PAGE = new RegExp(`^/accounts/${UUID}$`);
+
+const pageAddress = () => `${location.pathname}${location.search}${location.hash}`;
+/** Every single account shares one set of widths; other pages keep their own. */
+const routeKey = () => (ACCOUNT_PAGE.test(location.pathname) ? "/accounts/:id" : pageAddress());
 const storageKey = () => `${storagePrefix}:${route}`;
 
 function clampWidth(value: number): number {
@@ -196,20 +201,24 @@ function enterRoute(next: string): Promise<void> {
 	widths = { ...(widthsCache.get(key) ?? {}) };
 	applyWidths();
 	const token = ++loadToken;
-	return getValue(key, {}).then((raw) => {
-		if (token !== loadToken) {
-			return;
-		}
-		const stored = normalizeSavedWidths(raw);
-		widthsCache.set(key, stored);
-		if (!sameWidths(widths, stored)) {
-			widths = { ...stored };
-			applyWidths();
-		}
-		if (header) {
-			attachHandles(header);
-		}
-	});
+	// Before accounts shared widths, each kept its own: start from this one's until they're saved.
+	const legacyKey = `${storagePrefix}:${pageAddress()}`;
+	return getValue<unknown>(key, null)
+		.then((raw) => (raw === null && legacyKey !== key ? getValue(legacyKey, {}) : raw))
+		.then((raw) => {
+			if (token !== loadToken) {
+				return;
+			}
+			const stored = normalizeSavedWidths(raw);
+			widthsCache.set(key, stored);
+			if (!sameWidths(widths, stored)) {
+				widths = { ...stored };
+				applyWidths();
+			}
+			if (header) {
+				attachHandles(header);
+			}
+		});
 }
 
 function getColumnCell(row: HTMLElement, testId: string): HTMLElement | null {
