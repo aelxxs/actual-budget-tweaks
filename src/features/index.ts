@@ -27,6 +27,7 @@ import { budgetTableRowHeight } from "./layout/budget-table-row-height";
 import { insetPanels } from "./layout/inset-panels";
 import { modernHeaders } from "./layout/modern-headers";
 import { resizableTransactionColumns } from "./layout/resizable-transaction-columns";
+import { fitTransactionColumns } from "./layout/fit-transaction-columns";
 import { mobileAccounts } from "./mobile/accounts";
 import { mobileBudgetBanners } from "./mobile/budget-banners";
 import { mobileBudgetCards } from "./mobile/budget-cards";
@@ -183,6 +184,7 @@ export const scriptSections: SettingsSection[] = [
 					rowStatus,
 					tagStyling,
 					resizableTransactionColumns,
+					fitTransactionColumns,
 					showDailyAvailable,
 				],
 			},
