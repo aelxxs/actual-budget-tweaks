@@ -34,6 +34,7 @@ export const monthCellNames = (cats: Category[], tracking = false): string[] => 
 		`budget-${c.id}`,
 		`goal-${c.id}`,
 		`long-goal-${c.id}`,
+		`carryover-${c.id}`,
 	]),
 ];
 
@@ -79,7 +80,8 @@ export function summarizeCategories(
 		const goal = longTarget ?? cells.get(`goal-${cat.id}`) ?? 0;
 		const row = { id: cat.id, name: cat.name, groupName: cat.group_name };
 
-		if (leftover < 0) {
+		// Rolling over is a choice, and Actual's own overspent total leaves these out too.
+		if (leftover < 0 && cells.get(`carryover-${cat.id}`) !== 1) {
 			overspentCategories.push({ ...row, leftover });
 		}
 

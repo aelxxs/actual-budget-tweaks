@@ -28,7 +28,7 @@ async function count(fresh = false): Promise<void> {
 	await Promise.all(
 		cats.map(async (c) => {
 			const months = await Promise.all(sheets.map((s) => fetchCells(s, c.id)));
-			if (months.some((m) => m.balance < 0)) {
+			if (months.some((m) => m.balance < 0 && !m.carryover)) {
 				over.set(c.group_name, (over.get(c.group_name) ?? 0) + 1);
 			}
 		}),

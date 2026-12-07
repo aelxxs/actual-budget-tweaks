@@ -15,6 +15,8 @@ export interface CatCells {
 	longGoal: boolean;
 	/** Cents still needed for this month's goal; 0 when there's no goal or it's met. */
 	goalShortfall: number;
+	/** Rolls its overspending into next month, which Actual doesn't count as overspent. */
+	carryover: boolean;
 	fetchedAt: number;
 }
 
@@ -50,12 +52,13 @@ export function fetchCells(sheet: string, catId: string, force?: boolean): Promi
 	const entry = { startedAt: Date.now() } as { startedAt: number; promise: Promise<CatCells> };
 	const { startedAt } = entry;
 	entry.promise = (async () => {
-		const [budgeted, sumAmount, balance, goal, longGoal] = await Promise.all([
+		const [budgeted, sumAmount, balance, goal, longGoal, carryover] = await Promise.all([
 			readCell(sheet, `budget-${catId}`, 0),
 			readCell(sheet, `sum-amount-${catId}`, 0),
 			readCell(sheet, `leftover-${catId}`, 0),
 			readCell(sheet, `goal-${catId}`, 0),
 			readCell(sheet, `long-goal-${catId}`, 0),
+			readCell(sheet, `carryover-${catId}`, 0),
 		]);
 		// Same rule as Actual's balance pill: long goals compare the balance.
 		const funded = longGoal === 1 ? balance : budgeted;
@@ -66,6 +69,7 @@ export function fetchCells(sheet: string, catId: string, force?: boolean): Promi
 			hasGoal: goal > 0,
 			longGoal: longGoal === 1,
 			goalShortfall: goal > 0 ? Math.max(0, goal - funded) : 0,
+			carryover: carryover === 1,
 			// When it was requested, so a change during the request still counts as newer.
 			fetchedAt: startedAt,
 		};

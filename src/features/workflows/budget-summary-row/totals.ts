@@ -67,7 +67,7 @@ async function categoryStats(sheet: string): Promise<CategoryStats> {
 	);
 	// Long-term goals aren't this month's to fund; Insights lists them on their own.
 	const withGoal = cats.filter((c) => c.hasGoal && !c.longGoal);
-	const over = cats.filter((c) => c.balance < 0);
+	const over = cats.filter((c) => c.balance < 0 && !c.carryover);
 	const short = withGoal
 		.filter((c) => c.goalShortfall > 0)
 		.map((c) => ({ id: c.id, shortfall: c.goalShortfall }));

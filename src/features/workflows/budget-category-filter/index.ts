@@ -85,7 +85,9 @@ async function loadStatuses(table: HTMLElement): Promise<Map<string, Status>> {
 			// A long-term goal still saving up isn't behind: only this month's targets count.
 			const monthly = (c: (typeof months)[number]) => c.hasGoal && !c.longGoal;
 			const attention = months.some(
-				(c, i) => c.balance < 0 || (monthly(c) && c.goalShortfall > (moved[i].get(id) ?? 0)),
+				(c, i) =>
+					(c.balance < 0 && !c.carryover) ||
+					(monthly(c) && c.goalShortfall > (moved[i].get(id) ?? 0)),
 			);
 			const funded =
 				!attention &&

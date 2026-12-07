@@ -63,6 +63,10 @@ export async function readCell<F extends number | null = null>(
 		queueMicrotask(flushReads);
 	}
 	const value = await new Promise((resolve) => queued.push({ cell: [sheet, name], resolve }));
+	// Flags such as `carryover-<id>` hold booleans.
+	if (typeof value === "boolean") {
+		return Number(value);
+	}
 	return typeof value === "number" ? value : fallback;
 }
 
