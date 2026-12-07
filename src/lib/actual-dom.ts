@@ -133,6 +133,9 @@ export const PAYMENT_CELL = byTestId("payment");
 export const DEPOSIT_CELL = byTestId("deposit");
 /** The transaction table's virtualized list. */
 export const AUTO_SIZER = "[data-auto-sizer]";
+/** A split's child row starts with unnamed spacers where its parent has Date and Account. */
+export const SPLIT_DATE_SPACER = "div:not([data-testid]):nth-of-type(1)";
+export const SPLIT_ACCOUNT_SPACER = "div:not([data-testid]):nth-of-type(2)";
 
 // ── Layout ──────────────────────────────────────────────────────────────
 

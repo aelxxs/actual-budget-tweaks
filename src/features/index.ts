@@ -28,6 +28,7 @@ import { insetPanels } from "./layout/inset-panels";
 import { modernHeaders } from "./layout/modern-headers";
 import { dashboardTabs } from "./layout/dashboard-tabs";
 import { resizableTransactionColumns } from "./layout/resizable-transaction-columns";
+import { fitTransactionColumns } from "./layout/fit-transaction-columns";
 import { mobileAccounts } from "./mobile/accounts";
 import { mobileBudgetBanners } from "./mobile/budget-banners";
 import { mobileBudgetCards } from "./mobile/budget-cards";
@@ -192,6 +193,7 @@ export const scriptSections: SettingsSection[] = [
 					scheduledDateOrder,
 					tagStyling,
 					resizableTransactionColumns,
+					fitTransactionColumns,
 					showDailyAvailable,
 					addPayees,
 				],
