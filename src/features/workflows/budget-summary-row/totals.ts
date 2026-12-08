@@ -24,7 +24,8 @@ export interface MonthTotals {
 	settled: boolean;
 	/** This month's overspending, which comes out of next month's To Budget. */
 	overspentNow: number;
-	overIds: string[];
+	/** Each overspent category and how far below zero it is. */
+	over: Shortfall[];
 	/** What Apply would assign; 0 without templates or To Budget. */
 	toApply: number;
 }
@@ -52,7 +53,7 @@ function categoryIds(): string[] {
 /** Targets and overspending, from the category cells both budget types share. */
 type CategoryStats = Pick<
 	MonthTotals,
-	"goals" | "funded" | "short" | "fromMoves" | "settled" | "overspentNow" | "overIds"
+	"goals" | "funded" | "short" | "fromMoves" | "settled" | "overspentNow" | "over"
 >;
 
 async function categoryStats(sheet: string): Promise<CategoryStats> {
@@ -89,7 +90,7 @@ async function categoryStats(sheet: string): Promise<CategoryStats> {
 		fromMoves,
 		settled,
 		overspentNow: over.reduce((sum, c) => sum - c.balance, 0),
-		overIds: over.map((c) => c.id),
+		over: over.map((c) => ({ id: c.id, shortfall: -c.balance })),
 	};
 }
 

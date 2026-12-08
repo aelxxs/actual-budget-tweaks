@@ -81,7 +81,7 @@
 			{sheet}
 			toBudget={0}
 			short={totals.short}
-			overIds={totals.overIds}
+			over={totals.over}
 			overspent={totals.overspentNow}
 			toApply={totals.toApply}
 			tracking

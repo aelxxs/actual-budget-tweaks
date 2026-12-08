@@ -8,6 +8,7 @@
 	import { loadCategories } from "@lib/actual/templates/actual-data";
 	import Icon from "@lib/components/Icon.svelte";
 	import CategoryIcon from "@lib/components/CategoryIcon.svelte";
+	import SuggestionPreview, { type Preview } from "./SuggestionPreview.svelte";
 	import type { IconName } from "@lib/icons";
 	import { notify } from "@lib/actual/actual-api";
 	import { bulkEdit } from "@lib/actual/bulk-edit";
@@ -19,6 +20,8 @@
 		coverOverspending,
 		fundTargets,
 		openToBudgetMenu,
+		planFunding,
+		previewApply,
 		runBulk,
 		runTemplate,
 		templatesEnabled,
@@ -33,7 +36,7 @@
 		sheet,
 		toBudget,
 		short,
-		overIds,
+		over,
 		overspent,
 		toApply,
 		tracking = false,
@@ -43,7 +46,7 @@
 		sheet: string;
 		toBudget: number;
 		short: Shortfall[];
-		overIds: string[];
+		over: Shortfall[];
 		overspent: number;
 		/** What Apply would assign, the same figure Insights shows. */
 		toApply: number;
@@ -77,6 +80,9 @@
 	let menu = $state<HTMLElement | null>(null);
 	let menuOpen = $state(false);
 	let busy = $state(false);
+	/** The suggestion's changes, shown before they're made. */
+	let preview = $state<Preview | null>(null);
+	let previewToken = 0;
 
 	let templates = $state(false);
 	let names = $state(new Map<string, string>());
@@ -126,6 +132,116 @@
 	const needs = $derived(short.reduce((t, s) => t + s.shortfall, 0));
 	const fundable = $derived(Math.min(needs, Math.max(0, toBudget)));
 	const coverable = $derived(Math.min(overspent, Math.max(0, toBudget)));
+	const overIds = $derived(over.map((c) => c.id));
+
+	/** Runs `action` from the preview, which closes first. */
+	const confirmed = (kind: TrackedAction, action: () => Promise<ActionResult | null>) => () => {
+		preview = null;
+		void perform(() => tracked(kind, action));
+	};
+
+	/** Opens the preview at once; `load` fills in its amounts unless it was closed meanwhile. */
+	function open(
+		base: Omit<Preview, "rows" | "total" | "run">,
+		load: () => Promise<Partial<Preview>>,
+	) {
+		menuOpen = false;
+		const shown: Preview = { ...base, rows: null, total: 0, run: () => {} };
+		const token = ++previewToken;
+		preview = shown;
+		void load()
+			.catch((): Partial<Preview> => ({ rows: [] }))
+			.then((rest) => {
+				if (preview && token === previewToken) {
+					preview = { ...shown, ...rest };
+				}
+			});
+	}
+
+	function askCover() {
+		open(
+			{
+				title: "Cover overspending?",
+				verb: "Cover",
+				lead: "Moves",
+				intro: "from To Budget into these categories.",
+				skipped: "Not covered",
+			},
+			async () => {
+				let left = Math.max(0, toBudget);
+				const rows = over.map(({ id, shortfall }) => {
+					const amount = Math.min(shortfall, left);
+					left -= amount;
+					return { id, amount, of: shortfall };
+				});
+				return {
+					rows,
+					total: coverable,
+					note:
+						coverable < overspent
+							? "To Budget runs out first, so the rest stays red until you cover it from another category."
+							: undefined,
+					run: confirmed("cover", () => coverOverspending(sheet, overIds)),
+				};
+			},
+		);
+	}
+
+	function askFund() {
+		open(
+			{
+				title: "Fund goals?",
+				verb: "Fund",
+				lead: "Moves",
+				intro: "from To Budget into these goals.",
+				skipped: "Not funded",
+			},
+			async () => {
+				const adds = await planFunding(sheet, short);
+				const total = [...adds.values()].reduce((t, a) => t + a, 0);
+				return {
+					rows: short.map(({ id, shortfall }) => ({
+						id,
+						amount: adds.get(id) ?? 0,
+						of: shortfall,
+					})),
+					total,
+					note:
+						total < needs
+							? "To Budget runs out first, so goals with higher-priority templates come first."
+							: undefined,
+					run: confirmed("fund", () => fundTargets(sheet, short, adds)),
+				};
+			},
+		);
+	}
+
+	function askApply() {
+		open(
+			{
+				title: "Apply templates?",
+				verb: "Apply",
+				lead: tracking ? "Budgets" : "Moves",
+				intro: tracking
+					? "into categories that don't have a budget yet."
+					: "from To Budget into categories that don't have a budget yet.",
+				skipped: "Not applied",
+			},
+			async () => {
+				const rows = await previewApply(sheet);
+				const sum = rows.reduce((t, r) => t + r.amount, 0);
+				const short = !tracking && toBudget < sum;
+				return {
+					rows,
+					total: tracking ? sum : Math.min(sum, Math.max(0, toBudget)),
+					note: short
+						? "To Budget has less than these templates ask for, so Actual fills them in priority order until it runs out."
+						: undefined,
+					run: confirmed("apply", () => runTemplate(sheet, "apply-goal-template")),
+				};
+			},
+		);
+	}
 
 	/** One category by name; several as a total. */
 	function overspentText(): Omit<Suggestion, "run"> {
@@ -152,8 +268,7 @@
 					short: "Apply",
 					amount: toApply,
 					sub: "to categories without a budget",
-					run: () =>
-						perform(() => tracked("apply", () => runTemplate(sheet, "apply-goal-template"))),
+					run: askApply,
 				};
 			}
 			return {
@@ -185,14 +300,11 @@
 				short: "Apply",
 				amount: Math.min(toApply, toBudget),
 				sub: "from To Budget",
-				run: () => perform(() => tracked("apply", () => runTemplate(sheet, "apply-goal-template"))),
+				run: askApply,
 			};
 		}
 		if (coverable > 0) {
-			return {
-				...overspentText(),
-				run: () => perform(() => tracked("cover", () => coverOverspending(sheet, overIds))),
-			};
+			return { ...overspentText(), run: askCover };
 		}
 		// Nothing left in To Budget: the money has to come from another category, one at a time.
 		if (overIds.length) {
@@ -217,7 +329,7 @@
 				short: "Fund",
 				amount: fundable,
 				sub: "from To Budget",
-				run: () => perform(() => tracked("fund", () => fundTargets(sheet, short))),
+				run: askFund,
 			};
 		}
 		return {
@@ -408,7 +520,7 @@
 				"Move each goal's shortfall from To Budget",
 				fundable,
 				fundable <= 0,
-				() => perform(() => tracked("fund", () => fundTargets(sheet, short))),
+				askFund,
 			)}
 			{@render row(
 				"shield",
@@ -416,7 +528,7 @@
 				"Bring every red category back to zero",
 				coverable,
 				coverable <= 0,
-				() => perform(() => tracked("cover", () => coverOverspending(sheet, overIds))),
+				askCover,
 			)}
 			<div class="am__divider"></div>
 		{/if}
@@ -454,6 +566,10 @@
 			{/each}
 		{/if}
 	</div>
+{/if}
+
+{#if preview}
+	<SuggestionPreview {preview} {names} onClose={() => (preview = null)} />
 {/if}
 
 <style>

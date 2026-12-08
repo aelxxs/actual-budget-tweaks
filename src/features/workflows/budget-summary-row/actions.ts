@@ -2,9 +2,10 @@ import { send } from "@lib/actual/actual-api";
 import { readCell } from "@lib/actual/budget-cells";
 import { getCurrencyCode } from "@lib/format/currency";
 import { CELL, leftoverCellOf } from "@lib/actual-dom";
-import { loadTemplatesByCategoryId } from "@lib/actual/templates/actual-data";
+import { loadCategories, loadTemplatesByCategoryId } from "@lib/actual/templates/actual-data";
 import { comparePriority, type PriorityValue } from "@lib/actual/templates/constants";
 import { isRemainderTemplate } from "@lib/actual/templates/templates";
+import { previewMonthTemplates } from "@lib/actual/templates/next-month-coverage";
 
 /** What an action changed, so its toast can describe and undo it. */
 export interface ActionResult {
@@ -110,22 +111,22 @@ async function shortfallPieces(sheet: string, short: Shortfall[]): Promise<Piece
 }
 
 /**
- * Moves each target's shortfall from To Budget, by template priority when To Budget runs short.
+ * What each target gets from To Budget, by template priority when To Budget runs short.
  * Not Actual's apply-multiple-templates: that re-runs the templates over To Budget plus what
  * the categories already hold, so a short month takes money back from lower priorities.
  */
-export async function fundTargets(sheet: string, short: Shortfall[]): Promise<ActionResult | null> {
+export async function planFunding(sheet: string, short: Shortfall[]): Promise<Map<string, number>> {
 	let left = await readCell(sheet, "to-budget", 0);
 	const needs = short.reduce((t, s) => t + s.shortfall, 0);
+	const adds = new Map<string, number>();
 	if (!short.length || left <= 0 || needs <= 0) {
-		return null;
+		return adds;
 	}
 	// Order only matters when there isn't enough for every target.
 	const pieces =
 		left >= needs
 			? short.map(({ id, shortfall }, index) => ({ id, priority: null, amount: shortfall, index }))
 			: await shortfallPieces(sheet, short);
-	const adds = new Map<string, number>();
 	for (const piece of pieces) {
 		if (left <= 0) {
 			break;
@@ -133,6 +134,18 @@ export async function fundTargets(sheet: string, short: Shortfall[]): Promise<Ac
 		const amount = Math.min(piece.amount, left);
 		adds.set(piece.id, (adds.get(piece.id) ?? 0) + amount);
 		left -= amount;
+	}
+	return adds;
+}
+
+/** Moves the planned amounts from To Budget into the targets' budgets. */
+export async function fundTargets(
+	sheet: string,
+	short: Shortfall[],
+	adds: Map<string, number>,
+): Promise<ActionResult | null> {
+	if (!adds.size) {
+		return null;
 	}
 	const month = monthOf(sheet);
 	for (const [category, amount] of adds) {
@@ -149,6 +162,12 @@ export async function fundTargets(sheet: string, short: Shortfall[]): Promise<Ac
 				? `Funded ${full} of ${total}${partial ? `, and part of ${partial} more` : ""}`
 				: `Funded part of ${plural(partial, "goal", "goals")}`;
 	return { message, undoSteps: adds.size };
+}
+
+/** What Apply would put in each category: the ones without a budget yet. */
+export async function previewApply(sheet: string): Promise<{ id: string; amount: number }[]> {
+	const cats = (await loadCategories()).filter((c) => !c.hidden);
+	return (await previewMonthTemplates(monthOf(sheet), cats))?.applied ?? [];
 }
 
 export const BULK_ACTIONS = {

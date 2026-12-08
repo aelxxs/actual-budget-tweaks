@@ -73,7 +73,7 @@
 		{sheet}
 		toBudget={totals?.toBudget ?? 0}
 		short={totals?.short ?? []}
-		overIds={totals?.overIds ?? []}
+		over={totals?.over ?? []}
 		overspent={totals?.overspentNow ?? 0}
 		toApply={totals?.toApply ?? 0}
 	/>
