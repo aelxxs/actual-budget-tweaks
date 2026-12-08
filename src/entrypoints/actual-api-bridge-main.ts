@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { interleaveScheduled } from "@features/workflows/scheduled-date-order/data";
+import { interleaveScheduled } from "@lib/actual/scheduled-order";
 import { createLogger } from "@lib/logger";
 import { closestFiber, closestProps, propsUnderRoot } from "@lib/actual/react-fiber";
 import {
@@ -276,40 +276,8 @@ export default defineUnlistedScript(async () => {
 		});
 	}
 
-	// Actual's account view only reloads its table after its own edits; this has it reload after ours.
-	// Answers false when the view isn't found, so the caller can fall back.
-	document.addEventListener("abt:api:refetch-transactions", (e) => {
-		const { id } = parseDetail(e);
-		if (!id || !accept(id)) {
-			return;
-		}
-		const table = document.querySelector(TRANSACTION_TABLE);
-		const view = table
-			? closestFiber(
-					table,
-					(f) =>
-						typeof (f.stateNode as { refetchTransactions?: unknown })?.refetchTransactions ===
-						"function",
-					150,
-				)?.stateNode
-			: null;
-		if (!view) {
-			respond(id, false, null);
-			return;
-		}
-		Promise.resolve(view.refetchTransactions()).then(
-			() => respond(id, true, null),
-			(err) => respond(id, null, String(err)),
-		);
-	});
-
-	// ── Scheduled transactions in date order (scheduled-date-order tweak) ───────────────────────
-	// Additive on purpose: everything this tweak needs is in this block, and the handlers above are
-	// left as they were. The account-view lookup below repeats the one in refetch-transactions; the
-	// tidier way would be one shared helper used by both, but that means changing existing code.
-
-	// The open account view's component instance (AccountInternal), found by a method only it has.
-	function scheduledOrderView() {
+	/** The open account view's component instance (AccountInternal), found by a method only it has. */
+	function accountView() {
 		const table = document.querySelector(TRANSACTION_TABLE);
 		return table
 			? (closestFiber(
@@ -321,6 +289,24 @@ export default defineUnlistedScript(async () => {
 				)?.stateNode ?? null)
 			: null;
 	}
+
+	// Actual's account view only reloads its table after its own edits; this has it reload after ours.
+	// Answers false when the view isn't found, so the caller can fall back.
+	document.addEventListener("abt:api:refetch-transactions", (e) => {
+		const { id } = parseDetail(e);
+		if (!id || !accept(id)) {
+			return;
+		}
+		const view = accountView();
+		if (!view) {
+			respond(id, false, null);
+			return;
+		}
+		Promise.resolve(view.refetchTransactions()).then(
+			() => respond(id, true, null),
+			(err) => respond(id, null, String(err)),
+		);
+	});
 
 	// Actual's account view puts every scheduled transaction above the rest, whatever the sort. This
 	// wraps the view's render so the rows its AllTransactions hands the table come in date order.
@@ -380,7 +366,7 @@ export default defineUnlistedScript(async () => {
 			return;
 		}
 		scheduledInOrder = inOrder === true;
-		const view = scheduledOrderView();
+		const view = accountView();
 		if (typeof inOrder !== "boolean") {
 			unorderView();
 		} else if (view) {
@@ -389,7 +375,6 @@ export default defineUnlistedScript(async () => {
 		}
 		respond(id, !!view, null);
 	});
-	// ── End of scheduled-date-order ──────────────────────────────────────────────────────────────
 
 	// Marks the transaction rows Actual shows as new from a sync or import. That's its rows'
 	// `added` prop, which lives in React, out of content scripts' reach; its styling is a generated class.

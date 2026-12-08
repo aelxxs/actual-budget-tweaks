@@ -52,7 +52,8 @@ function mergeByDate(groups: Row[][], dir: SortDir): Row[][] {
 
 /**
  * Running balances for the new order. Actual stacks every scheduled amount on the current balance;
- * here each one counts from the transaction before it in time, and pushes up the ones after it.
+ * here each one counts from the transaction before it in time. Real transactions keep Actual's
+ * balances, so they still match the bank when a scheduled payment is missed.
  */
 function rebalance(merged: Row[][], balances: Balances, dir: SortDir): Balances {
 	const oldestFirst = dir === "asc" ? merged : merged.toReversed();
@@ -69,7 +70,6 @@ function rebalance(merged: Row[][], balances: Balances, dir: SortDir): Balances 
 			out[row.id] = base + scheduledSum;
 		} else if (balances[row.id] != null) {
 			base = balances[row.id];
-			out[row.id] = base + scheduledSum;
 		}
 	}
 	return out;

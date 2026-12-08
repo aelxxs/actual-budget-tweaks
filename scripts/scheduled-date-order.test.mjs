@@ -5,12 +5,12 @@ import { test } from "node:test";
 import { SourceTextModule } from "node:vm";
 
 const source = await readFile(
-	new URL("../src/features/workflows/scheduled-date-order/data.ts", import.meta.url),
+	new URL("../src/lib/actual/scheduled-order.ts", import.meta.url),
 	"utf8",
 );
 const module = new SourceTextModule(stripTypeScriptTypes(source));
 await module.link(() => {
-	throw new Error("data.ts should have no runtime imports");
+	throw new Error("scheduled-order.ts should have no runtime imports");
 });
 await module.evaluate();
 const { interleaveScheduled } = module.namespace;
@@ -43,12 +43,12 @@ test("oldest first, the same order reversed", () => {
 	assert.deepEqual(ids(rows), ["r20", "preview/b/2026-12-01", "r05", "preview/a/2026-12-15"]);
 });
 
-test("running balances follow the new order", () => {
+test("scheduled balances count from the transaction before them; real ones keep Actual's", () => {
 	const { balances } = interleaveScheduled(actualDesc, actualBalances, "desc");
 	assert.deepEqual(balances, {
 		r20: 10000,
 		"preview/b/2026-12-01": 8000,
-		r05: 7000,
+		r05: 9000,
 		"preview/a/2026-12-15": 2000,
 	});
 	const asc = interleaveScheduled(
