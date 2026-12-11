@@ -568,6 +568,18 @@
 				"experimental": false
 			},
 			{
+				"key": "fit-transaction-columns",
+				"type": "checkbox",
+				"defaultValue": false,
+				"platform": "desktop",
+				"label": "Fit columns to content",
+				"description": "Sizes each transaction column to its longest value, and gives Notes the space left over.",
+				"icon": "minimize",
+				"group": null,
+				"writes": null,
+				"experimental": false
+			},
+			{
 				"key": "actual-daily",
 				"type": "checkbox",
 				"defaultValue": true,

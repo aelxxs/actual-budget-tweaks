@@ -32,8 +32,8 @@ type ResizableColumn = Exclude<HeaderColumn, "date">;
 type AmountColumn = "payment" | "deposit" | "balance";
 type StoredWidths = Partial<Record<HeaderColumn, number>>;
 
-const RESIZE_HANDLE_CLASS = "abt-col-resizer";
-const RESET_BUTTON_ID = "abt-transaction-col-reset-btn";
+export const RESIZE_HANDLE_CLASS = "abt-col-resizer";
+export const RESET_BUTTON_ID = "abt-transaction-col-reset-btn";
 const ROOT_TOGGLE_ATTR = "data-abt-resizable-cols";
 const ROOT_RESIZING_ATTR = "data-abt-resizing-cols";
 /** Amount columns the user has resized; the rest keep Actual's auto-measured width. */
