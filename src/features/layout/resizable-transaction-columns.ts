@@ -139,10 +139,26 @@ function setFixedColumn(column: string, width: number, clamp = true): void {
 	root.style.setProperty(`--abt-col-${column}-flex`, `0 0 ${px}`);
 }
 
-function setFlexColumn(column: HeaderColumn): void {
+/** A dragged text column: its saved width, or less when the table is too narrow for them all. */
+function setShrinkableColumn(column: HeaderColumn, width: number): void {
+	setFixedColumn(column, width, false);
+	const root = document.documentElement;
+	root.style.setProperty(`--abt-col-${column}-min`, `${FLEX_SHRINK_FLOOR}px`);
+	root.style.setProperty(`--abt-col-${column}-flex`, `0 1 ${width}px`);
+}
+
+function setSavedColumn(column: HeaderColumn, width: number): void {
+	if (FLEX_DEFAULT_COLUMNS.has(column)) {
+		setShrinkableColumn(column, width);
+	} else {
+		setFixedColumn(column, width, false);
+	}
+}
+
+function setFlexColumn(column: HeaderColumn, min: number): void {
 	const root = document.documentElement;
 	root.style.setProperty(`--abt-col-${column}`, "auto");
-	root.style.setProperty(`--abt-col-${column}-min`, "0px");
+	root.style.setProperty(`--abt-col-${column}-min`, `${min}px`);
 	root.style.setProperty(`--abt-col-${column}-max`, "none");
 	root.style.setProperty(`--abt-col-${column}-flex`, "1 1 0px");
 }
@@ -157,12 +173,16 @@ function syncFixedAmountsAttr(): void {
 function applyWidths(): void {
 	setFixedColumn("select", STATIC_FIXED_WIDTHS.select, false);
 	setFixedColumn("cleared", STATIC_FIXED_WIDTHS.cleared, false);
+	// Beside a dragged column, one that flexes would be the first to collapse.
+	const dragged = HEADER_COLUMNS.some(
+		(column) => FLEX_DEFAULT_COLUMNS.has(column) && typeof widths[column] === "number",
+	);
 	for (const column of HEADER_COLUMNS) {
 		const saved = widths[column];
 		if (typeof saved === "number") {
-			setFixedColumn(column, saved);
+			setSavedColumn(column, saved);
 		} else if (FLEX_DEFAULT_COLUMNS.has(column)) {
-			setFlexColumn(column);
+			setFlexColumn(column, dragged ? FLEX_SHRINK_FLOOR : 0);
 		} else if (column === "date") {
 			setFixedColumn(column, DEFAULT_DATE_WIDTH);
 		}
@@ -172,10 +192,7 @@ function applyWidths(): void {
 
 function updateColumnWidth(column: HeaderColumn, width: number): void {
 	widths[column] = clampWidthLive(width);
-	setFixedColumn(column, widths[column], false);
-	if (AMOUNT_COLUMNS.has(column)) {
-		syncFixedAmountsAttr();
-	}
+	applyWidths();
 }
 
 async function persistWidths(): Promise<void> {
@@ -302,6 +319,38 @@ function getNextResizableColumn(column: ResizableColumn, row: HTMLElement): Resi
 	return next;
 }
 
+/**
+ * Columns shrunk to fit take the width they show, so a drag moves only its own edge. Returns how
+ * much wider they were, to put back when it ends.
+ */
+function keepShownWidths(row: HTMLElement): number {
+	const shrunk = getVisibleFreeColumns(row)
+		.filter((column) => FLEX_DEFAULT_COLUMNS.has(column))
+		.map((column) => ({ column, saved: widths[column], shown: getCellWidth(row, column) }))
+		.filter((c): c is typeof c & { saved: number } => typeof c.saved === "number");
+	const saved = shrunk.reduce((sum, c) => sum + c.saved, 0);
+	const shown = shrunk.reduce((sum, c) => sum + c.shown, 0);
+	if (shown >= saved - 1) {
+		return 1;
+	}
+	for (const c of shrunk) {
+		widths[c.column] = c.shown;
+	}
+	applyWidths();
+	return saved / shown;
+}
+
+/** Every dragged text column, wider by the same factor; the table shrinks them back to fit. */
+function widenColumns(row: HTMLElement, factor: number): void {
+	for (const column of getVisibleFreeColumns(row)) {
+		const width = widths[column];
+		if (FLEX_DEFAULT_COLUMNS.has(column) && typeof width === "number") {
+			widths[column] = clampWidth(width * factor);
+		}
+	}
+	applyWidths();
+}
+
 function addHandle(cell: HTMLElement, column: ResizableColumn): void {
 	if (cell.querySelector(`.${RESIZE_HANDLE_CLASS}`)) {
 		return;
@@ -330,6 +379,7 @@ function addHandle(cell: HTMLElement, column: ResizableColumn): void {
 		const startWidth = cell.getBoundingClientRect().width;
 		let latestX = startX;
 		let framePending = false;
+		let widened = 0;
 
 		const nextColumn = getNextResizableColumn(column, row);
 		const nextCell = nextColumn ? getColumnCell(row, nextColumn) : null;
@@ -338,6 +388,7 @@ function addHandle(cell: HTMLElement, column: ResizableColumn): void {
 		const applyDrag = () => {
 			framePending = false;
 			const deltaX = latestX - startX;
+			widened ||= keepShownWidths(row);
 
 			if (nextColumn && nextCell) {
 				const minDelta = Math.max(
@@ -374,6 +425,9 @@ function addHandle(cell: HTMLElement, column: ResizableColumn): void {
 			document.documentElement.removeAttribute(ROOT_RESIZING_ATTR);
 			if (handle.hasPointerCapture(upEvent.pointerId)) {
 				handle.releasePointerCapture(upEvent.pointerId);
+			}
+			if (widened > 1) {
+				widenColumns(row, widened);
 			}
 			void persistWidths();
 		};
@@ -559,7 +613,13 @@ export const resizableTransactionColumns = defineSetting({
 				max-width: var(--abt-col-category-max, none) !important;
 				flex: var(--abt-col-category-flex, 1 1 0px) !important;
 			}
-			/* Amount columns stay on Actual's auto-measured width until resized. */
+			/* Amount columns stay on Actual's auto-measured width until resized; text columns give way first. */
+			:root[${ROOT_TOGGLE_ATTR}="on"] :is(${PAYMENT_CELL}, ${DEBIT_CELL}, ${DEPOSIT_CELL}, ${CREDIT_CELL}),
+			:root[${ROOT_TOGGLE_ATTR}="on"]:not([${ROOT_BUDGET_ATTR}]) ${BALANCE_CELL},
+			/* The spacer ending each row, which the header has as padding. */
+			:root[${ROOT_TOGGLE_ATTR}="on"] ${TRANSACTION_TABLE} ${ROW} > div:last-of-type:not([data-testid]) {
+				flex-shrink: 0 !important;
+			}
 			${amountColumnCss("payment", ["payment", "debit"])}
 			${amountColumnCss("deposit", ["deposit", "credit"])}
 			${amountColumnCss("balance", ["balance"], `:not([${ROOT_BUDGET_ATTR}])`)}
