@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { interleaveScheduled } from "@lib/actual/scheduled-order";
 import { createLogger } from "@lib/logger";
 import { closestFiber, closestProps, propsUnderRoot } from "@lib/actual/react-fiber";
 import {
@@ -275,6 +276,20 @@ export default defineUnlistedScript(async () => {
 		});
 	}
 
+	/** The open account view's component instance (AccountInternal), found by a method only it has. */
+	function accountView() {
+		const table = document.querySelector(TRANSACTION_TABLE);
+		return table
+			? (closestFiber(
+					table,
+					(f) =>
+						typeof (f.stateNode as { refetchTransactions?: unknown })?.refetchTransactions ===
+						"function",
+					150,
+				)?.stateNode ?? null)
+			: null;
+	}
+
 	// Actual's account view only reloads its table after its own edits; this has it reload after ours.
 	// Answers false when the view isn't found, so the caller can fall back.
 	document.addEventListener("abt:api:refetch-transactions", (e) => {
@@ -282,16 +297,7 @@ export default defineUnlistedScript(async () => {
 		if (!id || !accept(id)) {
 			return;
 		}
-		const table = document.querySelector(TRANSACTION_TABLE);
-		const view = table
-			? closestFiber(
-					table,
-					(f) =>
-						typeof (f.stateNode as { refetchTransactions?: unknown })?.refetchTransactions ===
-						"function",
-					150,
-				)?.stateNode
-			: null;
+		const view = accountView();
 		if (!view) {
 			respond(id, false, null);
 			return;
@@ -300,6 +306,74 @@ export default defineUnlistedScript(async () => {
 			() => respond(id, true, null),
 			(err) => respond(id, null, String(err)),
 		);
+	});
+
+	// Actual's account view puts every scheduled transaction above the rest, whatever the sort. This
+	// wraps the view's render so the rows its AllTransactions hands the table come in date order.
+	let scheduledInOrder = false;
+	let orderedView = null;
+	let lastOrdered = null;
+
+	function ordered(rows, balances, dir) {
+		const last = lastOrdered;
+		if (last?.rows !== rows || last.balances !== balances || last.dir !== dir) {
+			lastOrdered = { rows, balances, dir, out: interleaveScheduled(rows, balances, dir) };
+		}
+		return lastOrdered.out;
+	}
+
+	function orderView(view) {
+		const render = Object.getPrototypeOf(view).render;
+		if (orderedView === view || typeof render !== "function") {
+			return;
+		}
+		unorderView();
+		view.render = function () {
+			const element = render.call(this);
+			const children = element?.props?.children;
+			const sort = this.state?.sort;
+			// Sorted by another column, Actual's order stays; so does any render that isn't the one read.
+			if (
+				!scheduledInOrder ||
+				typeof children !== "function" ||
+				!Array.isArray(element.props.transactions) ||
+				(sort?.field && sort.field !== "date")
+			) {
+				return element;
+			}
+			const dir = sort?.ascDesc === "asc" ? "asc" : "desc";
+			const inOrder = (rows, balances) => {
+				const out = ordered(rows, balances, dir);
+				return children(out.rows, out.balances);
+			};
+			return { ...element, props: { ...element.props, children: inOrder } };
+		};
+		orderedView = view;
+	}
+
+	function unorderView() {
+		if (orderedView) {
+			delete orderedView.render;
+			orderedView.forceUpdate();
+			orderedView = null;
+		}
+		lastOrdered = null;
+	}
+
+	document.addEventListener("abt:api:scheduled-date-order", (e) => {
+		const { id, inOrder } = parseDetail(e);
+		if (!id || !accept(id)) {
+			return;
+		}
+		scheduledInOrder = inOrder === true;
+		const view = accountView();
+		if (typeof inOrder !== "boolean") {
+			unorderView();
+		} else if (view) {
+			orderView(view);
+			view.forceUpdate();
+		}
+		respond(id, !!view, null);
 	});
 
 	// Marks the transaction rows Actual shows as new from a sync or import. That's its rows'
