@@ -97,7 +97,9 @@
 		color: var(--tone);
 	}
 	.pill.light {
-		background: oklch(from var(--tone) 0.93 calc(c * var(--fill, 0.35)) h);
+		background: oklab(
+			from var(--tone) 0.93 calc(a * var(--fill, 0.35)) calc(b * var(--fill, 0.35))
+		);
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 7%, transparent);
 		color: color-mix(in srgb, var(--tone), var(--color-tableText) 30%);
 	}

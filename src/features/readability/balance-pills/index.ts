@@ -102,13 +102,13 @@ const CSS = (Object.keys(TONES) as Status[])
 
 	/* Light pages: an opaque pastel fill, and text pulled toward the table ink to stay readable. */
 	[${LIGHT_ATTR}] [${STATUS_ATTR}]:not([${STATUS_ATTR}="available"]) {
-		--abt-pill-bg: oklch(from var(--abt-pill-tone) 0.93 calc(c * 0.35) h);
+		--abt-pill-bg: oklab(from var(--abt-pill-tone) 0.93 calc(a * 0.35) calc(b * 0.35));
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--abt-pill-tone) 7%, transparent);
 		color: color-mix(in srgb, var(--abt-pill-tone), var(--color-tableText) 30%) !important;
 	}
 	/* Yellow turns beige when this pale, so it keeps more of its colour. */
 	[${LIGHT_ATTR}] [${STATUS_ATTR}="underfunded"] {
-		--abt-pill-bg: oklch(from var(--abt-pill-tone) 0.93 calc(c * 0.5) h);
+		--abt-pill-bg: oklab(from var(--abt-pill-tone) 0.93 calc(a * 0.5) calc(b * 0.5));
 	}
 `);
 
