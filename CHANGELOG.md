@@ -1,6 +1,35 @@
 # Changelog
 
 
+## v0.1.113
+
+[compare changes](https://github.com/aelxxs/actual-budget-tweaks/compare/v0.1.112...v0.1.113)
+
+### 🚀 Enhancements
+
+- Remove from this budget clears ABT's settings from the budget and turns ABT off ([ba5f223](https://github.com/aelxxs/actual-budget-tweaks/commit/ba5f223))
+- Every account shares one set of column widths ([#75](https://github.com/aelxxs/actual-budget-tweaks/pull/75))
+- Categories that roll over their overspending no longer count as overspent ([#76](https://github.com/aelxxs/actual-budget-tweaks/pull/76))
+- Suggested budget actions show what they'll change before running ([#73](https://github.com/aelxxs/actual-budget-tweaks/pull/73))
+- A toggle on the account table's Date header shows scheduled transactions among the others in date order ([#65](https://github.com/aelxxs/actual-budget-tweaks/pull/65))
+- The Sync recap shows a transaction's notes when it has no payee or imported payee ([#79](https://github.com/aelxxs/actual-budget-tweaks/pull/79))
+
+### 🩹 Fixes
+
+- Dragged transaction columns shrink to fit instead of squeezing the amounts ([#78](https://github.com/aelxxs/actual-budget-tweaks/pull/78))
+
+### 🏡 Chore
+
+- Update Firefox auto-update manifest for v0.1.112 ([d3b6904](https://github.com/aelxxs/actual-budget-tweaks/commit/d3b6904))
+- The loan payoff guide shows the panel with callouts and is listed on the guides page ([b24e0fb](https://github.com/aelxxs/actual-budget-tweaks/commit/b24e0fb))
+- The site and README describe ABT as built into Actual, say settings sync with the budget and can be removed, and no longer imply features start off ([12ffe43](https://github.com/aelxxs/actual-budget-tweaks/commit/12ffe43))
+
+### ❤️ Contributors
+
+- Alexis Vielma <alexis.vielma.us@gmail.com>
+- Antonio Carlos Falcão Petri ([@falcaopetri](https://github.com/falcaopetri))
+- Techbudfl ([@techbudfl](https://github.com/techbudfl))
+
 ## v0.1.112
 
 [compare changes](https://github.com/aelxxs/actual-budget-tweaks/compare/v0.1.111...v0.1.112)
