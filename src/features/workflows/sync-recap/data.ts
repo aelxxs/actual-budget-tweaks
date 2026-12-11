@@ -29,6 +29,7 @@ interface Row {
 	account: string;
 	payeeName: string | null;
 	importedPayee: string | null;
+	notes: string | null;
 	accountName: string;
 	offbudget: boolean;
 }
@@ -66,6 +67,7 @@ export async function loadTransactions(ids: string[]): Promise<RecapTransaction[
 			"account",
 			{ payeeName: "payee.name" },
 			{ importedPayee: "imported_payee" },
+			"notes",
 			{ accountName: "account.name" },
 			{ offbudget: "account.offbudget" },
 		],
@@ -76,7 +78,7 @@ export async function loadTransactions(ids: string[]): Promise<RecapTransaction[
 			id: r.id,
 			date: r.date,
 			amount: r.amount,
-			payee: r.payeeName || r.importedPayee || "Unknown payee",
+			payee: r.payeeName || r.importedPayee || r.notes || "Unknown payee",
 			account: r.account,
 			accountName: r.accountName,
 			category: r.category,
