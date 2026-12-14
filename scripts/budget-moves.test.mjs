@@ -9,12 +9,21 @@ async function loadSource(path) {
 	return new SourceTextModule(stripTypeScriptTypes(source));
 }
 
-test("month moves read Actual's note amounts in every display format", async () => {
-	const note = [
-		"- Reassigned 31.51 from Bills → Travel on December 14",
-		"- Reassigned 2,000.00 from Bills → Travel on December 14",
-		"- Reassigned -31.51 from Bills → Travel on December 14",
-	].join("\n");
+test("month moves read legacy and localized amounts from the same notes", async () => {
+	const moveNote = (amounts) =>
+		amounts
+			.map((amount) => "- Reassigned " + amount + " from Bills → Travel on December 14")
+			.join("\n");
+	let note = moveNote([
+		"31.51",
+		"2,000.00",
+		"31,51",
+		"2.000,00",
+		"2\u202f000,00",
+		"1\u2019234.56",
+		"1,23,456.78",
+		"-31,51",
+	]);
 	const bridge = new SyntheticModule(["query", "onSyncedPref"], function () {
 		this.setExport("query", async (table) => (table === "notes" ? [{ note }] : []));
 		this.setExport("onSyncedPref", () => {});
@@ -40,13 +49,27 @@ test("month moves read Actual's note amounts in every display format", async () 
 	});
 	await budgetMoves.evaluate();
 
-	for (const format of ["dot-comma", "space-comma", "comma-dot"]) {
+	for (const format of [
+		"dot-comma",
+		"space-comma",
+		"comma-dot",
+		"apostrophe-dot",
+		"comma-dot-in",
+	]) {
 		numberPrefs.format = format;
 		const moves = await budgetMoves.namespace.loadMonthMoves("2026-12");
 		assert.deepEqual(
 			moves.map(({ amount }) => amount),
-			[3151, 200000],
+			[3151, 200000, 3151, 200000, 200000, 123456, 12345678],
 			format,
 		);
 	}
+
+	numberPrefs.scale = 1;
+	note = moveNote(["2,000", "2.000", "2\u202f000", "1'234", "1,23,456", "-2.000"]);
+	const wholeUnits = await budgetMoves.namespace.loadMonthMoves("2026-12");
+	assert.deepEqual(
+		wholeUnits.map(({ amount }) => amount),
+		[2000, 2000, 2000, 1234, 123456],
+	);
 });

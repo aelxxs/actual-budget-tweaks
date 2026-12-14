@@ -1,5 +1,5 @@
 import { query } from "./actual-api";
-import { parseMoney } from "@lib/format/currency";
+import { amountToCents } from "@lib/format/currency";
 
 export interface BudgetMove {
 	amount: number;
@@ -18,6 +18,17 @@ export interface BudgetMove {
  * lines go unmatched, and an amount typed straight into a cell is never logged.
  */
 const LINE_RE = /^-\s*Reassigned (.+?) from (.+?) → (.+?) on (.+)$/;
+
+function parseMoveAmount(text: string): number | null {
+	// Actual writes either two fraction digits or a whole amount. Match the fraction before
+	// consuming more grouping separators so both legacy US and localized notes can coexist.
+	const match = /^(-?\d+(?:[., '\u2019\u00a0\u202f]\d{2,3})*?)(?:[.,](\d{2}))?$/.exec(text);
+	if (!match) {
+		return null;
+	}
+	const [, whole, fraction = "0"] = match;
+	return amountToCents(Number(whole.replace(/[^\d-]/g, "") + "." + fraction));
+}
 
 /** This month's logged moves; `month` is "2026-10". */
 export async function loadMonthMoves(month: string): Promise<BudgetMove[]> {
@@ -38,8 +49,7 @@ export async function loadMonthMoves(month: string): Promise<BudgetMove[]> {
 	const moves: BudgetMove[] = [];
 	for (const line of text.split("\n")) {
 		const m = line.trim().match(LINE_RE);
-		// Actual writes move amounts with US separators regardless of the display format.
-		const amount = m ? parseMoney(m[1], "comma-dot") : null;
+		const amount = m ? parseMoveAmount(m[1]) : null;
 		if (!m || amount == null || amount <= 0) {
 			continue;
 		}
