@@ -6,7 +6,7 @@
 // e.g. `border-radius: 11px; /* raw: fixed to match the shortcut tiles */`.
 
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -87,7 +87,7 @@ function* walk(dir) {
 const problems = [];
 for (const base of SCAN) {
 	for (const file of walk(join(root, base))) {
-		const rel = relative(root, file);
+		const rel = relative(root, file).split(sep).join("/");
 		const rules = SKIP.some((s) => rel.startsWith(s)) ? [HASHED] : [HASHED, ...RULES];
 		if (rel.startsWith("src/") && rel !== REGISTRY) {
 			rules.push(TEST_ID);
