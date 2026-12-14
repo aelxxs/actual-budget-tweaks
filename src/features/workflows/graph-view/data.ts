@@ -1,5 +1,6 @@
 import type { BaseFilters } from "@features/workflows/filters/types";
 import { query } from "@lib/actual/actual-api";
+import { isoDaysAgo } from "@lib/format/months";
 import { PRICE_CHANGE, payeeStats } from "@lib/payee-stats";
 
 export type NodeKind = "account" | "payee" | "category";
@@ -288,12 +289,6 @@ function unusualCharges(rows: TxRow[], history: TxRow[]): Unusual[] {
 
 /** Uncategorized transactions share one category node. */
 const NONE = "uncategorized";
-
-function isoDaysAgo(days: number): string {
-	const d = new Date();
-	d.setDate(d.getDate() - days);
-	return d.toISOString().slice(0, 10);
-}
 
 const categoryOf = (r: TxRow) => r.category ?? NONE;
 
