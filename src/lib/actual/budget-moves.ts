@@ -38,7 +38,8 @@ export async function loadMonthMoves(month: string): Promise<BudgetMove[]> {
 	const moves: BudgetMove[] = [];
 	for (const line of text.split("\n")) {
 		const m = line.trim().match(LINE_RE);
-		const amount = m ? parseMoney(m[1]) : null;
+		// Actual writes move amounts with US separators regardless of the display format.
+		const amount = m ? parseMoney(m[1], "comma-dot") : null;
 		if (!m || amount == null || amount <= 0) {
 			continue;
 		}

@@ -183,8 +183,8 @@ export function formatMoneyInput(cents: number): string {
 }
 
 /** Parses an amount typed in Actual's number format to minor units, or null if it isn't one. */
-export function parseMoney(text: string): number | null {
-	const decimal = numberPrefs.format.endsWith("-comma") ? "," : ".";
+export function parseMoney(text: string, format = numberPrefs.format): number | null {
+	const decimal = format.endsWith("-comma") ? "," : ".";
 	const negative = /^\s*[-−(]/.test(text);
 	const cleaned = text.replace(new RegExp(`[^0-9${decimal === "," ? "," : "."}]`, "g"), "");
 	const normalized = decimal === "," ? cleaned.replace(",", ".") : cleaned;
