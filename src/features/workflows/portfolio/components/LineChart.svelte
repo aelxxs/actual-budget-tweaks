@@ -141,7 +141,7 @@
 	}
 	.plot {
 		position: relative;
-		height: 200px;
+		height: var(--pf-plot-height);
 		border-bottom: 1px solid var(--abt-line);
 		touch-action: none;
 	}

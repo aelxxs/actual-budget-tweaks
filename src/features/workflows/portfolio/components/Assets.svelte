@@ -1,9 +1,9 @@
 <script lang="ts">
 	import SearchField from "@lib/components/SearchField.svelte";
 	import Switch from "@lib/components/Switch.svelte";
-	import { holdings, profitsBy } from "../lib/calculations";
+	import { holdings } from "../lib/calculations";
 	import { TYPE_LABELS } from "../lib/format";
-	import { ownersInView, portfolio, positions, sales } from "../lib/store.svelte";
+	import { ownersInView, portfolio, positions } from "../lib/store.svelte";
 	import HoldingsTable from "./HoldingsTable.svelte";
 
 	const { onOpen }: { onOpen: (assetId: string) => void } = $props();
@@ -17,7 +17,6 @@
 			holdings(positions(), portfolio.data.assets, ownersInView()).map((h) => [h.assetId, h]),
 		),
 	);
-	const profits = $derived(profitsBy("assetId", sales(), ownersInView()));
 	const rows = $derived.by(() => {
 		const q = query.trim().toLowerCase();
 		return portfolio.data.assets
@@ -57,7 +56,7 @@
 		{/if}
 	</div>
 	{#if rows.length}
-		<HoldingsTable {rows} {profits} {onOpen} />
+		<HoldingsTable {rows} {onOpen} />
 	{:else}
 		<p>No assets match.</p>
 	{/if}

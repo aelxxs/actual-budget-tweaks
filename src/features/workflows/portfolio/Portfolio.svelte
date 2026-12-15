@@ -358,7 +358,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--abt-space-5);
-		max-width: 1200px;
+		/* Charts grow with the page, so they don't flatten out on a wide screen. */
+		--pf-plot-height: clamp(200px, 18cqi, 400px);
 		padding: var(--abt-space-5) var(--abt-page-gutter) var(--abt-space-6);
 	}
 	p {

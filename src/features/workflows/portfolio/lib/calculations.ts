@@ -145,11 +145,6 @@ export function profitsBy(
 	return found;
 }
 
-export function totalProfit(profits: Iterable<Profit>): Profit {
-	const list = [...profits];
-	return { result: sum(list.map((p) => p.result)), cost: sum(list.map((p) => p.cost)) };
-}
-
 export function valueOf(position: Position, asset: Asset): number {
 	return position.quantity * asset.price * asset.rate;
 }

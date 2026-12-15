@@ -102,7 +102,11 @@
 <section class="abt-card abt-stack abt-gap-4">
 	<h3>Value over time</h3>
 	{#if loading}
-		<span class="abt-skeleton" style:height="240px" aria-label="Loading value over time"></span>
+		<span
+			class="abt-skeleton"
+			style:height="calc(var(--pf-plot-height) + 40px)"
+			aria-label="Loading value over time"
+		></span>
 	{:else if points.length > 1}
 		<LineChart {points} currency={base} label="Value over time" amounts />
 		{#if estimated.length}
