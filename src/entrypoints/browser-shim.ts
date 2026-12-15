@@ -61,13 +61,17 @@ export default defineUnlistedScript(() => {
 		notify({ [event.key]: { oldValue: parse(event.oldValue), newValue: parse(event.newValue) } });
 	});
 
-	// Yahoo's chart API sends no CORS headers, so its requests go through the sidecar's relay.
+	// Yahoo's APIs send no CORS headers, so its requests go through the sidecar's relay.
 	const relayUrl = (url: string): string | null => {
 		try {
 			const target = new URL(url);
-			const symbol =
-				target.hostname === "query2.finance.yahoo.com" &&
-				target.pathname.match(/^\/v8\/finance\/chart\/(.+)$/)?.[1];
+			if (target.hostname !== "query2.finance.yahoo.com") {
+				return null;
+			}
+			if (target.pathname === "/v1/finance/search") {
+				return `/abt-api/yahoo-search${target.search}`;
+			}
+			const symbol = target.pathname.match(/^\/v8\/finance\/chart\/(.+)$/)?.[1];
 			return symbol ? `/abt-api/yahoo-chart/${symbol}${target.search}` : null;
 		} catch {
 			return null;

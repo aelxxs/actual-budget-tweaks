@@ -31,6 +31,7 @@
 		"experimental-sidebar-layout-mode": "split",
 		"goal-funding": true,
 		"graph-view": true,
+		"portfolio": true,
 		"group-overspent": true,
 		"hide-months-on-scroll": false,
 		"highlight-uncategorized": true,

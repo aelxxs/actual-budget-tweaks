@@ -126,13 +126,13 @@ export function currencyAffix(): { before: string; after: string } {
 }
 
 /** Puts the currency symbol around already-formatted digits where the browser's locale puts it. */
-function withSymbol(digits: string): string {
-	if (!numberPrefs.currency) {
+function withSymbol(digits: string, currency = numberPrefs.currency): string {
+	if (!currency) {
 		return digits;
 	}
 	const parts = formatter(undefined, {
 		style: "currency",
-		currency: numberPrefs.currency,
+		currency,
 		maximumFractionDigits: 0,
 	}).formatToParts(1);
 	let out = "";
@@ -173,6 +173,33 @@ export function fmtMoney(cents: number, opts?: { sign?: boolean; short?: boolean
 		return "-" + str;
 	}
 	return str;
+}
+
+/** A whole-unit amount in any currency, in Actual's number format, e.g. 1.234,50 US$. */
+export function fmtAmount(
+	amount: number,
+	currency: string,
+	opts: { sign?: boolean; maxDigits?: number } = {},
+): string {
+	let digits: number;
+	try {
+		digits =
+			formatter(undefined, { style: "currency", currency }).resolvedOptions()
+				.maximumFractionDigits ?? 2;
+	} catch {
+		return `${fmtNumber(amount, { min: 2 })} ${currency}`.trim();
+	}
+	const max = Math.max(digits, opts.maxDigits ?? digits);
+	const text = fmtNumber(Math.abs(amount), { min: digits, max });
+	// Rounded away, a sign would read as "-0.00".
+	const zero = !/[1-9]/.test(text);
+	const sign = zero ? "" : amount < 0 ? "-" : opts.sign ? "+" : "";
+	return sign + withSymbol(text, currency);
+}
+
+/** The decimal mark of Actual's number format. */
+export function decimalMark(): "." | "," {
+	return numberPrefs.format.endsWith("-comma") ? "," : ".";
 }
 
 /** An amount as plain editable text in Actual's number format: no grouping, its decimal mark. */

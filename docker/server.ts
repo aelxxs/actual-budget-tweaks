@@ -33,9 +33,11 @@ if (!process.env.ABT_VERSION) {
 
 const SHIM = "browser-shim.js";
 const YAHOO_CHART_PREFIX = "/abt-api/yahoo-chart/";
+const YAHOO_SEARCH_PATH = "/abt-api/yahoo-search";
 const SYMBOL_RE = /^[A-Za-z0-9.\-^=]{1,20}$/;
-// Only what ABT's stock widgets send; anything else is dropped, not relayed.
+// Only what ABT sends; anything else is dropped, not relayed.
 const YAHOO_ALLOWED_PARAMS = new Set(["interval", "range", "period1", "period2"]);
+const YAHOO_SEARCH_PARAMS = new Set(["q", "quotesCount", "newsCount"]);
 const YAHOO_TIMEOUT_MS = 10_000;
 
 // Connection-scoped headers a proxy must not forward (RFC 9110 §7.6.1).
@@ -114,7 +116,7 @@ function serveStatic(res: ServerResponse, urlPath: string): void {
 	});
 }
 
-async function handleYahooChart(
+async function handleYahoo(
 	req: IncomingMessage,
 	res: ServerResponse,
 	urlPath: string,
@@ -132,15 +134,20 @@ async function handleYahooChart(
 		return;
 	}
 
-	const symbol = decodeURIComponent(urlPath.slice(YAHOO_CHART_PREFIX.length));
-	if (!SYMBOL_RE.test(symbol)) {
+	const isSearch = urlPath === YAHOO_SEARCH_PATH;
+	const symbol = isSearch ? "" : decodeURIComponent(urlPath.slice(YAHOO_CHART_PREFIX.length));
+	if (!isSearch && !SYMBOL_RE.test(symbol)) {
 		res.writeHead(400).end();
 		return;
 	}
 
-	const target = new URL(`https://query2.finance.yahoo.com/v8/finance/chart/${symbol}`);
+	const target = new URL(
+		isSearch ? "/v1/finance/search" : `/v8/finance/chart/${symbol}`,
+		"https://query2.finance.yahoo.com",
+	);
+	const allowed = isSearch ? YAHOO_SEARCH_PARAMS : YAHOO_ALLOWED_PARAMS;
 	for (const [key, value] of new URLSearchParams(search)) {
-		if (YAHOO_ALLOWED_PARAMS.has(key)) {
+		if (allowed.has(key)) {
 			target.searchParams.set(key, value);
 		}
 	}
@@ -154,7 +161,10 @@ async function handleYahooChart(
 		});
 		res.end(body);
 	} catch (err) {
-		console.warn(`[abt-sidecar] yahoo relay failed for ${symbol}:`, (err as Error).message);
+		console.warn(
+			`[abt-sidecar] yahoo relay failed for ${symbol || "search"}:`,
+			(err as Error).message,
+		);
 		res.writeHead(502).end();
 	}
 }
@@ -272,8 +282,11 @@ const server = http.createServer((req, res) => {
 		serveStatic(res, urlPath);
 		return;
 	}
-	if (urlPath.startsWith(YAHOO_CHART_PREFIX) && req.method === "GET") {
-		void handleYahooChart(req, res, urlPath, search ? `?${search}` : "");
+	if (
+		(urlPath.startsWith(YAHOO_CHART_PREFIX) || urlPath === YAHOO_SEARCH_PATH) &&
+		req.method === "GET"
+	) {
+		void handleYahoo(req, res, urlPath, search ? `?${search}` : "");
 		return;
 	}
 	proxyToActual(req, res);

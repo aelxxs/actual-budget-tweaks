@@ -2,6 +2,7 @@
 	import { sidebarClosedAccounts } from "@features/appearance/sidebar-closed-accounts";
 	import { isOverlayOpen, leaveOverlay } from "@features/core/overlay-page";
 	import { graphView, openGraphView } from "@features/workflows/graph-view";
+	import { openPortfolio, portfolioPage } from "@features/workflows/portfolio";
 	import { openCalendar, spendingCalendar } from "@features/workflows/spending-calendar";
 	import type { AccountIconData } from "@lib/account-icons";
 	import { dispatch, navigate } from "@lib/actual/actual-api";
@@ -14,6 +15,7 @@
 		CalendarDays,
 		Folder,
 		Network,
+		ChartPie,
 		PanelLeftClose,
 		PanelLeftOpen,
 		Plus,
@@ -62,6 +64,7 @@
 	const graphFeature = storedValue<boolean>(() => graphView.context);
 	const calendarFeatureEnabled = $derived(calendarFeature.current);
 	const graphFeatureEnabled = $derived(graphFeature.current);
+	const portfolioFeature = storedValue<boolean>(() => portfolioPage.context);
 
 	function openTweaks() {
 		leaveOverlay(tweaksItem.path);
@@ -380,6 +383,18 @@
 			use:tooltip={"Graph"}
 		>
 			<Network strokeWidth={1.5} />
+		</button>
+	{/if}
+	{#if portfolioFeature.current}
+		<button
+			type="button"
+			class="rail-icon"
+			class:active={isActive(Page.Portfolio)}
+			onclick={openPortfolio}
+			aria-label="Portfolio"
+			use:tooltip={"Portfolio"}
+		>
+			<ChartPie strokeWidth={1.5} />
 		</button>
 	{/if}
 	{#if showAccounts}

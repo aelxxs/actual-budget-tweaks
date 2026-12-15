@@ -88,6 +88,18 @@
 				"experimental": true
 			},
 			{
+				"key": "portfolio",
+				"type": "checkbox",
+				"defaultValue": false,
+				"platform": "desktop",
+				"label": "Portfolio",
+				"description": "A page for tracking your investments, opened from the sidebar.",
+				"icon": "portfolio",
+				"group": null,
+				"writes": "Saves the portfolio's own records in the budget when you add, edit or delete them, or update prices. Your accounts and transactions in Actual are never changed.",
+				"experimental": true
+			},
+			{
 				"key": "loan-payoff",
 				"type": "checkbox",
 				"defaultValue": false,

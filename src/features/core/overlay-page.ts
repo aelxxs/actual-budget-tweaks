@@ -60,7 +60,9 @@ export function isOverlayOpen(): boolean {
 }
 
 export function openOverlayPage(page: Page, component: Component): void {
-	if (current?.page === page) {
+	if (current?.page === page && matchesPage(page)) {
+		// Actual can drop the hash while the page stays open, e.g. when it undoes a change.
+		setHash(page);
 		return;
 	}
 	closeOverlayPage();

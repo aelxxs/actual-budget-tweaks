@@ -23,6 +23,7 @@
 	import { compactAge } from "@features/workflows/reconcile/relative-time";
 	import { openInsights, templatePlan } from "@features/workflows/template-plan";
 	import { graphView, openGraphView } from "@features/workflows/graph-view";
+	import { openPortfolio, portfolioPage } from "@features/workflows/portfolio";
 	import { themes } from "@lib/design";
 	import { dispatch, navigate, notify, query as queryTable, send } from "@lib/actual/actual-api";
 	import { calculate } from "@lib/calc";
@@ -47,6 +48,7 @@
 		LayoutGrid,
 		ListChecks,
 		Network,
+		ChartPie,
 		Paintbrush,
 		Palette,
 		PanelLeft,
@@ -356,6 +358,9 @@
 				: []),
 			...(enabled[graphView.context.key]
 				? [{ label: "Graph", icon: Network, run: openGraphView }]
+				: []),
+			...(enabled[portfolioPage.context.key]
+				? [{ label: "Portfolio", icon: ChartPie, run: openPortfolio }]
 				: []),
 			{ label: "Tweaks", icon: Wrench, run: () => navigate(TWEAKS_PATH) },
 		];
