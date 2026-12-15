@@ -1,5 +1,6 @@
 import { scripts } from "@features/index";
 import { importStoredSettings, pushStoredSettings } from "@features/settings-sync";
+import { downloadText } from "@lib/dom/download";
 import { isoDate } from "@lib/format/months";
 import { normalizeBaseUrl } from "@lib/store";
 
@@ -31,13 +32,7 @@ export async function exportSettings(): Promise<void> {
 			}
 		}
 	}
-	const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-	const url = URL.createObjectURL(blob);
-	const a = document.createElement("a");
-	a.href = url;
-	a.download = `abt-settings-${isoDate()}.json`;
-	a.click();
-	URL.revokeObjectURL(url);
+	downloadText(`abt-settings-${isoDate()}.json`, JSON.stringify(data, null, 2), "application/json");
 }
 
 /** Opens the file picker and replaces every setting with the chosen export. */

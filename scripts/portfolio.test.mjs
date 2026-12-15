@@ -18,6 +18,7 @@ async function load(file) {
 }
 
 const calc = await load("calculations.ts");
+const csv = await load("csv.ts");
 const { parseDecimal, toInput } = await load("numbers.ts");
 const { readPortfolio } = await load("records.ts");
 const { parseChart, parseSearch, priceOnOrBefore } = await load("market.ts");
@@ -225,4 +226,198 @@ test("search keeps what can be held", () => {
 		found.map((r) => [r.symbol, r.name, r.type]),
 		[["VWCE.DE", "All-World", "etf"]],
 	);
+});
+
+test("a sale's net profit takes off every cost, oldest units first", () => {
+	const costs = (brokerage) => ({ brokerage, tax: 0, other: 0, otherLabel: "" });
+	const sale = tx({
+		date: "2026-03-01",
+		side: "sell",
+		quantity: 15,
+		unitPrice: 300,
+		rate: 0.5,
+		costs: costs(15),
+	});
+	const { sales } = calc.replay([
+		tx({ date: "2026-01-01", unitPrice: 100, costs: costs(10) }),
+		tx({ date: "2026-02-01", unitPrice: 200, costs: costs(20) }),
+		sale,
+	]);
+	// Received (4500 - 15) x 0.5; paid 10 x 101 + 5 x 202.
+	const profit = calc.profitsBy("transactionId", sales).get(sale.id);
+	close(profit.cost, 2020);
+	close(profit.result, 2242.5 - 2020);
+	close(calc.profitsBy("assetId", sales).get("fund").result, 222.5);
+	assert.equal(calc.profitsBy("assetId", sales, new Set(["ann"])).size, 0);
+});
+
+test("units sold without being held make no profit", () => {
+	const sale = tx({ side: "sell", quantity: 20, unitPrice: 150, date: "2026-02-01" });
+	const { sales } = calc.replay([tx({}), sale]);
+	close(sales[0].proceeds, 1500);
+	close(sales[0].cost, 1000);
+});
+
+test("value over time follows what was held, its price and its rate", () => {
+	const fund = { id: "fund", currency: "USD", price: 130, priceDate: "2026-01-05" };
+	const usd = { ...fund, rate: 0.5, rateDate: "2026-01-05" };
+	const trades = [
+		tx({ date: "2026-01-02", currency: "USD", rate: 0.8 }),
+		tx({ date: "2026-01-04", side: "sell", quantity: 4, currency: "USD", rate: 0.8 }),
+	];
+	const dates = calc.datesBetween("2026-01-01", "2026-01-05");
+	const prices = new Map([
+		[
+			"fund",
+			[
+				{ date: "2026-01-01", price: 100 },
+				{ date: "2026-01-03", price: 120 },
+			],
+		],
+	]);
+	const rates = new Map([["USD", [{ date: "2026-01-01", price: 0.9 }]]]);
+	const values = (...args) =>
+		calc.valueHistory(trades, [usd], dates, ...args, "EUR").map((p) => +p.price.toFixed(6));
+	assert.deepEqual(values(prices, rates), [0, 900, 1080, 648, 390]);
+	// Without any history, what was paid until the saved price.
+	assert.deepEqual(values(new Map(), new Map()), [0, 800, 800, 480, 390]);
+});
+
+test("long periods are sampled weekly and end today", () => {
+	const dates = calc.datesBetween("2023-01-01", "2026-01-05");
+	assert.ok(dates.length < 170);
+	assert.equal(dates.at(-1), "2026-01-05");
+	assert.deepEqual(calc.datesBetween("2026-01-05", "2026-01-05"), ["2026-01-05"]);
+});
+
+test("owners and profiles keep the order they were given, new ones last", () => {
+	const names = (prefs) => readPortfolio(prefs).owners.map((owner) => owner.name);
+	const prefs = {
+		"abt-portfolio:owner:a": '{"name":"Ann"}',
+		"abt-portfolio:owner:b": '{"name":"Bob"}',
+		"abt-portfolio:owner:c": '{"name":"Cas"}',
+	};
+	assert.deepEqual(names(prefs), ["Ann", "Bob", "Cas"]);
+	assert.deepEqual(names({ ...prefs, "abt-portfolio:order:owner": '["c","gone","b"]' }), [
+		"Cas",
+		"Bob",
+		"Ann",
+	]);
+	assert.deepEqual(names({ ...prefs, "abt-portfolio:order:owner": null }), ["Ann", "Bob", "Cas"]);
+});
+
+const portfolio = () => ({
+	currency: "EUR",
+	owners: [
+		{ id: "ann", name: "Ann" },
+		{ id: "bob", name: "Bob" },
+	],
+	profiles: [],
+	accounts: [{ id: "broker", name: "Broker; main", actualAccountId: null }],
+	assets: [
+		{
+			id: "fund",
+			name: 'All-World "Acc"',
+			type: "etf",
+			symbol: "VWCE.DE",
+			isin: "IE00BK5BQT80",
+			exchange: "XETRA",
+			currency: "USD",
+			price: 150.25,
+			priceDate: "2026-02-01",
+			rate: 0.9,
+			rateDate: "2026-02-01",
+			archived: false,
+		},
+	],
+	transactions: [
+		tx({
+			currency: "USD",
+			rate: 0.91,
+			quantity: 1.5,
+			unitPrice: 1234.5,
+			costs: { brokerage: 7.5, tax: 1.2, other: 0, otherLabel: "" },
+			allocations: [
+				{ ownerId: "ann", quantity: 1.25 },
+				{ ownerId: "bob", quantity: 0.25 },
+			],
+			notes: 'first, "big"; one',
+		}),
+		tx({ date: "2026-01-05", currency: "USD", rate: 0.91, allocations: [] }),
+	],
+});
+let ids = 0;
+const plan = (texts, data, context = {}) =>
+	csv.planImport(
+		texts.map((text, i) => csv.parseFile(`${i}.csv`, text)),
+		data,
+		{ base: "EUR", newId: () => `new${++ids}`, now: 1000, actualAccounts: [], ...context },
+	);
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("an export imports back unchanged, with either decimal mark", () => {
+	const data = portfolio();
+	for (const mark of [".", ","]) {
+		const files = [csv.assetsCsv(data, "EUR", mark), csv.transactionsCsv(data, "EUR", mark)];
+		const again = plan(files, data);
+		assert.deepEqual([...again.problems], []);
+		assert.equal(again.unchanged, 3);
+		assert.equal(again.assets.length + again.transactions.length, 0);
+
+		const empty = { currency: null, owners: [], profiles: [], accounts: [] };
+		const restored = plan(files, { ...empty, assets: [], transactions: [] }, { base: "USD" });
+		assert.deepEqual([...restored.problems], []);
+		assert.equal(restored.currency, "EUR");
+		assert.deepEqual(plain(restored.assets), data.assets);
+		assert.deepEqual(
+			restored.owners.map((o) => o.name),
+			["Ann", "Bob"],
+		);
+		assert.equal(restored.accounts[0].name, "Broker; main");
+		assert.deepEqual(plain(restored.transactions[0].costs), data.transactions[0].costs);
+		assert.equal(restored.transactions[0].notes, data.transactions[0].notes);
+		assert.deepEqual(
+			restored.transactions[0].allocations.map((a) => a.quantity),
+			[1.25, 0.25],
+		);
+	}
+});
+
+test("a handmade file is enough to add transactions, once", () => {
+	const data = portfolio();
+	const text =
+		"Date;Type;Asset;Account;Quantity;Price per unit;Currency;Owners\n" +
+		"5/02/2026;Buy;vwce.de;Savings;2;10,5;EUR;Ann\n";
+	const symbol = text.replace("Asset;", "Asset;Symbol;").replace("vwce.de;", ";VWCE.DE;");
+	const actualAccounts = [{ id: "real", name: "Savings", closed: false }];
+	const { problems, transactions, accounts } = plan([symbol], data, { actualAccounts });
+	assert.deepEqual([...problems], []);
+	assert.equal(transactions[0].date, "2026-02-05");
+	assert.equal(transactions[0].unitPrice, 10.5);
+	assert.equal(transactions[0].allocations[0].ownerId, "ann");
+	assert.equal(accounts[0].actualAccountId, "real");
+	const saved = {
+		...data,
+		accounts: [...data.accounts, ...accounts],
+		transactions: [...data.transactions, ...transactions],
+	};
+	assert.equal(plan([symbol], saved).unchanged, 1);
+	assert.match(plan([text], data).problems[0], /no asset "vwce.de"/);
+});
+
+test("an import says what's wrong, and where", () => {
+	const header = "Date,Type,Asset,Symbol,Account,Quantity,Price per unit,Currency,Owners\n";
+	const problem = (row) =>
+		plan([header + row], portfolio(), {}).problems.map((p) => p.replace("0.csv, line 2: ", ""))[0];
+	assert.match(problem("2026-02-31,buy,,VWCE.DE,Broker; main,1,10,EUR,"), /isn't a date/);
+	assert.match(problem("05/02/2026,buy,,VWCE.DE,Broker; main,1,10,EUR,"), /isn't a date/);
+	assert.match(problem("2026-02-01,swap,,VWCE.DE,Broker; main,1,10,EUR,"), /not buy or sell/);
+	assert.match(problem("2026-02-01,buy,,VWCE.DE,Broker; main,-1,10,EUR,"), /isn't a quantity/);
+	assert.match(problem('2026-02-01,buy,,VWCE.DE,Broker; main,1,"1,234.5",EUR,'), /isn't a price/);
+	assert.match(problem("2026-02-01,buy,,VWCE.DE,Broker; main,1,10,USD,"), /needs an exchange rate/);
+	assert.match(problem("2026-02-01,buy,,VWCE.DE,Broker; main,3,10,EUR,Ann: 1 | Bob: 1"), /not 3/);
+	assert.equal(problem("2026-02-01,buy,,VWCE.DE,Broker; main,1,10,EUR,"), undefined);
+	assert.equal(csv.parseFile("x.csv", "foo,bar\n1,2"), null);
+	const other = csv.assetsCsv(portfolio(), "CHF", ".");
+	assert.match(plan([other], portfolio()).problems[0], /to CHF, but this portfolio is in EUR/);
 });

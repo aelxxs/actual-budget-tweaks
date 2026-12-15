@@ -3,7 +3,7 @@
 	import { formatDate } from "@lib/format/date-format.svelte";
 	import { createLogger } from "@lib/logger";
 	import { ArrowLeft } from "@lucide/svelte";
-	import { holdings, replay, yearlyGrowth } from "../lib/calculations";
+	import { holdings, profitsBy, replay, yearlyGrowth } from "../lib/calculations";
 	import { TYPE_LABELS, fmtPrice, fmtQuantity, fmtSignedShare } from "../lib/format";
 	import { priceHistory, type Series } from "../lib/market";
 	import {
@@ -12,10 +12,11 @@
 		ownersInView,
 		portfolio,
 		positions,
+		sales,
 		save,
 	} from "../lib/store.svelte";
 	import type { Asset, Transaction } from "../lib/types";
-	import PriceChart from "./PriceChart.svelte";
+	import LineChart from "./LineChart.svelte";
 	import Result from "./Result.svelte";
 	import TransactionTable from "./TransactionTable.svelte";
 
@@ -42,6 +43,7 @@
 		portfolio.data.transactions.filter((tx) => tx.assetId === asset.id),
 	);
 	const holding = $derived(holdings(positions(), [asset], ownersInView())[0]);
+	const profit = $derived(profitsBy("assetId", sales(), ownersInView()).get(asset.id));
 	const byOwner = $derived.by(() => {
 		const units = new Map<string, number>();
 		for (const p of holding?.positions ?? []) {
@@ -149,6 +151,12 @@
 				/>
 			</span>
 		</div>
+		{#if profit}
+			<div>
+				<span class="quiet">Profit on sales</span>
+				<span class="big abt-num"><Result {...profit} currency={base} /></span>
+			</div>
+		{/if}
 		<div>
 			<span class="quiet">Quantity</span>
 			<span class="big abt-num abt-privacy-number">{fmtQuantity(holding?.quantity ?? 0)}</span>
@@ -185,7 +193,12 @@
 		{#if historyStatus === "loading"}
 			<span class="abt-skeleton" style:height="240px" aria-label="Loading price history"></span>
 		{:else if history && historyStatus === "ready"}
-			<PriceChart points={history.points} currency={history.currency} {transactions} />
+			<LineChart
+				points={history.points}
+				currency={history.currency}
+				label="Price over the past years, with purchases and sales marked"
+				{transactions}
+			/>
 		{:else}
 			<p>
 				{symbol

@@ -2,7 +2,14 @@
 	import { decimalMark, fmtAmount } from "@lib/format/currency";
 	import { isoDate } from "@lib/format/months";
 	import { createLogger } from "@lib/logger";
-	import { EPSILON, UNASSIGNED, breaksSales, netTotal } from "../lib/calculations";
+	import {
+		EPSILON,
+		UNASSIGNED,
+		breaksSales,
+		netTotal,
+		profitsBy,
+		replay,
+	} from "../lib/calculations";
 	import { currencyChoices, fmtQuantity } from "../lib/format";
 	import { exchangeRate, priceOn } from "../lib/market";
 	import { parseDecimal, toInput } from "../lib/numbers";
@@ -10,6 +17,7 @@
 	import type { Allocation, Transaction } from "../lib/types";
 	import Field from "./Field.svelte";
 	import FormDialog from "./FormDialog.svelte";
+	import Result from "./Result.svelte";
 
 	const log = createLogger("portfolio");
 	const SPLIT = "split";
@@ -146,12 +154,14 @@
 			createdAt: editing && from ? from.createdAt : Date.now(),
 		};
 	});
-	const impossible = $derived(
-		!!draft &&
-			breaksSales(data.transactions, [
-				...data.transactions.filter((t) => t.id !== draft.id),
-				draft,
-			]),
+	const withDraft = $derived(
+		draft ? [...data.transactions.filter((t) => t.id !== draft.id), draft] : data.transactions,
+	);
+	const impossible = $derived(breaksSales(data.transactions, withDraft));
+	const profit = $derived(
+		draft?.side === "sell" && !impossible
+			? profitsBy("transactionId", replay(withDraft).sales).get(draft.id)
+			: undefined,
 	);
 	const held = $derived(
 		positions()
@@ -377,6 +387,15 @@
 				{/if}
 			</span>
 		</div>
+		{#if profit}
+			<div class="wide abt-repel profit">
+				<span>
+					Net profit
+					<span class="quiet">After all costs, selling the oldest units first</span>
+				</span>
+				<span class="abt-num amount"><Result {...profit} currency={base} /></span>
+			</div>
+		{/if}
 	{/if}
 </FormDialog>
 
@@ -391,6 +410,16 @@
 	}
 	.problem {
 		color: var(--color-errorText);
+	}
+	.profit {
+		font-size: var(--abt-text-md);
+		font-weight: 600;
+	}
+	.profit .quiet {
+		display: block;
+	}
+	.amount {
+		text-align: right;
 	}
 	.total {
 		padding-top: var(--abt-space-4);

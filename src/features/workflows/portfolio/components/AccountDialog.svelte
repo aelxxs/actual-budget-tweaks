@@ -31,17 +31,51 @@
 					!portfolio.data.accounts.some((p) => p.id !== draft.id && p.actualAccountId === a.id)),
 		),
 	);
+
+	const UNLINKED = "unlinked";
+	// Which account it is names it, so the choice comes first and is only skipped without any.
+	// svelte-ignore state_referenced_locally
+	let choice = $state(
+		draft.actualAccountId ?? (account || !portfolio.actualAccounts.length ? UNLINKED : ""),
+	);
+	const linkedName = $derived(linkable.find((a) => a.id === choice)?.name);
+	const name = $derived(choice === UNLINKED ? draft.name.trim() : (linkedName ?? draft.name));
 </script>
 
 <FormDialog
 	title={account ? "Edit account" : "Add account"}
-	valid={!!draft.name.trim()}
-	onSubmit={() => save("account", { ...$state.snapshot(draft), name: draft.name.trim() })}
+	valid={!!choice && !!name}
+	onSubmit={() =>
+		save("account", {
+			...$state.snapshot(draft),
+			name,
+			actualAccountId: choice === UNLINKED ? null : choice,
+		})}
 	{onClose}
 >
-	<Field label="Name" wide>
-		<input class="abt-input" bind:value={draft.name} placeholder="Long-term investments" />
+	<Field
+		label="Account in Actual"
+		hint={choice === UNLINKED
+			? "Without a link there's no balance to compare with."
+			: "Gives this account its name and the balance to compare with. It's never changed."}
+		wide
+	>
+		<select class="abt-input" bind:value={choice}>
+			<option value="" disabled>Choose an account</option>
+			{#each linkable as actual (actual.id)}
+				<option value={actual.id}>{actual.name}{actual.closed ? " (closed)" : ""}</option>
+			{/each}
+			{#if draft.actualAccountId && !linkable.some((a) => a.id === draft.actualAccountId)}
+				<option value={draft.actualAccountId}>{draft.name} (not found)</option>
+			{/if}
+			<option value={UNLINKED}>Not in Actual</option>
+		</select>
 	</Field>
+	{#if choice === UNLINKED}
+		<Field label="Name" wide>
+			<input class="abt-input" bind:value={draft.name} placeholder="Long-term investments" />
+		</Field>
+	{/if}
 	<Field label="Bank or broker (optional)">
 		<input class="abt-input" bind:value={draft.provider} />
 	</Field>
@@ -58,16 +92,4 @@
 			</select>
 		</Field>
 	{/if}
-	<Field
-		label="Linked account in Actual"
-		hint="Shows both balances side by side. The account in Actual is never changed."
-		wide
-	>
-		<select class="abt-input" bind:value={draft.actualAccountId}>
-			<option value={null}>Not linked</option>
-			{#each linkable as actual (actual.id)}
-				<option value={actual.id}>{actual.name}{actual.closed ? " (closed)" : ""}</option>
-			{/each}
-		</select>
-	</Field>
 </FormDialog>

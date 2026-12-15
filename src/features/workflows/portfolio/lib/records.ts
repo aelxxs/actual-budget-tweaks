@@ -25,6 +25,10 @@ export interface Records {
 }
 export type Kind = keyof Records;
 
+export type Ordered = "owner" | "profile";
+/** One row holds a whole order, so moving something is a single change to undo. */
+export const orderKey = (kind: Ordered) => `${PREFIX}order:${kind}`;
+
 export const recordKey = (kind: Kind, id: string) => `${PREFIX}${kind}:${id}`;
 
 type Raw = Record<string, unknown>;
@@ -141,10 +145,16 @@ export function readPortfolio(prefs: Record<string, string | null | undefined>):
 		}
 	}
 	const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+	// Anything added since the order was set comes last.
+	const arrange = <T extends { id: string; name: string }>(kind: Ordered, items: T[]): T[] => {
+		const ids = list(parseJson(prefs[orderKey(kind)] ?? ""));
+		const place = ({ id }: T) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+		return items.sort((a, b) => place(a) - place(b) || byName(a, b));
+	};
 	return {
 		currency,
-		owners: found.owner.sort(byName),
-		profiles: found.profile.sort(byName),
+		owners: arrange("owner", found.owner),
+		profiles: arrange("profile", found.profile),
 		accounts: found.account.sort(byName),
 		assets: found.asset.sort(byName),
 		transactions: found.tx,

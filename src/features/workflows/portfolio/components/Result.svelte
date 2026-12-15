@@ -3,8 +3,12 @@
 	import { resultShare } from "../lib/calculations";
 	import { fmtSignedShare } from "../lib/format";
 
-	/** A gain or loss, with its share of what was paid. */
-	const { result, cost, currency }: { result: number; cost: number; currency: string } = $props();
+	/** A gain or loss, with its share of what was paid if that's given. */
+	const {
+		result,
+		cost = 0,
+		currency,
+	}: { result: number; cost?: number; currency: string } = $props();
 	const share = $derived(resultShare(result, cost));
 	// Under half a cent either way is neither a gain nor a loss.
 	const tone = $derived(Math.abs(result) < 0.005 ? "" : result > 0 ? "good" : "bad");
@@ -22,7 +26,7 @@
 		color: var(--color-budgetNumberPositive);
 	}
 	.bad {
-		color: var(--color-errorText);
+		color: var(--color-budgetNumberNegative);
 	}
 	.share {
 		display: block;

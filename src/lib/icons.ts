@@ -8,7 +8,6 @@ import {
 	Bug,
 	Calculator,
 	Calendar,
-	ChartPie,
 	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
@@ -110,7 +109,7 @@ const LUCIDE = {
 	stock: { component: TrendingUp, strokeWidth: 1.5 },
 	networth: { component: DollarSign, strokeWidth: 1.5 },
 	interest: { component: Percent, strokeWidth: 1.5 },
-	portfolio: { component: ChartPie, strokeWidth: 1.5 },
+	portfolio: { component: TrendingUp, strokeWidth: 1.5 },
 	calendar: { component: Calendar, strokeWidth: 1.5 },
 	eye: { component: Eye, strokeWidth: 1.75 },
 	eyeOff: { component: EyeOff, strokeWidth: 1.75 },
@@ -298,11 +297,11 @@ const DRAWN = {
 		strokeWidth: 1.5,
 		body: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
 	},
-	/** Lucide's chart-pie. */
+	/** Lucide's trending-up. */
 	portfolio: {
 		viewBox: "0 0 24 24",
 		strokeWidth: 1.5,
-		body: '<path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>',
+		body: '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
 	},
 	network: {
 		viewBox: "0 0 24 24",

@@ -48,7 +48,7 @@
 		LayoutGrid,
 		ListChecks,
 		Network,
-		ChartPie,
+		TrendingUp,
 		Paintbrush,
 		Palette,
 		PanelLeft,
@@ -360,7 +360,7 @@
 				? [{ label: "Graph", icon: Network, run: openGraphView }]
 				: []),
 			...(enabled[portfolioPage.context.key]
-				? [{ label: "Portfolio", icon: ChartPie, run: openPortfolio }]
+				? [{ label: "Portfolio", icon: TrendingUp, run: openPortfolio }]
 				: []),
 			{ label: "Tweaks", icon: Wrench, run: () => navigate(TWEAKS_PATH) },
 		];

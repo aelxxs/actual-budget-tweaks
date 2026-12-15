@@ -7,7 +7,7 @@
 	import { Page, matchesPage, pagePath } from "@lib/actual/pages";
 	import { getValue, setValue } from "@lib/store";
 	import { storedValue } from "@lib/stored.svelte";
-	import { CalendarDays, ChevronDown, Network, ChartPie } from "@lucide/svelte";
+	import { CalendarDays, ChevronDown, Network, TrendingUp } from "@lucide/svelte";
 	import { mainItems, trackSidebarMenu } from "../lib/menu.svelte";
 	import { isTweaksOpen, settingsItem, settingsMenu, tweaksItem } from "../lib/nav";
 	import { route, trackRoute } from "../lib/route.svelte";
@@ -111,7 +111,7 @@
 			class:active={isActive(Page.Portfolio)}
 			onclick={openPortfolio}
 		>
-			<span class="nav-icon"><ChartPie strokeWidth={1.5} /></span>
+			<span class="nav-icon"><TrendingUp strokeWidth={1.5} /></span>
 			<span class="nav-label">Portfolio</span>
 		</button>
 	{/if}

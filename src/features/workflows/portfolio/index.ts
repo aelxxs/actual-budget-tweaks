@@ -38,7 +38,7 @@ export const portfolioPage = defineSetting({
 	icon: "portfolio",
 	experimental: true,
 	writes:
-		"Saves the portfolio's own records in the budget when you add, edit or delete them, or update prices. Your accounts and transactions in Actual are never changed.",
+		"Saves the portfolio's own records in the budget when you add, edit, reorder, import or delete them, or update prices. Your accounts and transactions in Actual are never changed.",
 	context: {
 		key: "portfolio",
 		defaultValue: false,

@@ -22,6 +22,7 @@
 		label,
 		actions = false,
 		children,
+		footer,
 	}: {
 		columns: Column<K>[];
 		sort?: Sort<K>;
@@ -29,6 +30,8 @@
 		/** Leaves room for a last column of row buttons. */
 		actions?: boolean;
 		children: Snippet;
+		/** A row of totals. */
+		footer?: Snippet;
 	} = $props();
 
 	function sortBy(column: Column<K>) {
@@ -68,6 +71,7 @@
 			</tr>
 		</thead>
 		<tbody>{@render children()}</tbody>
+		{#if footer}<tfoot>{@render footer()}</tfoot>{/if}
 	</table>
 </div>
 
@@ -110,6 +114,13 @@
 	table :global(tbody tr:hover) {
 		background: var(--abt-ink-1);
 	}
+	table :global(tbody tr.opens) {
+		cursor: pointer;
+	}
+	table :global(tfoot td) {
+		border-top: 2px solid var(--abt-line);
+		font-weight: 600;
+	}
 	table :global(.num) {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
@@ -124,6 +135,9 @@
 		color: var(--color-budgetNumberPositive);
 	}
 	table :global(.bad) {
+		color: var(--color-budgetNumberNegative);
+	}
+	table :global(.problem) {
 		color: var(--color-errorText);
 	}
 	table :global(.actions) {

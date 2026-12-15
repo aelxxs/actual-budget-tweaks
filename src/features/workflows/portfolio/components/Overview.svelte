@@ -2,18 +2,20 @@
 	import { fmtAmount } from "@lib/format/currency";
 	import { formatDate } from "@lib/format/date-format.svelte";
 	import { isoDaysAgo } from "@lib/format/months";
-	import { holdings, scopeToOwners, totals } from "../lib/calculations";
+	import { holdings, profitsBy, scopeToOwners, totalProfit, totals } from "../lib/calculations";
 	import { fmtShare } from "../lib/format";
-	import { baseCurrency, ownersInView, portfolio, positions } from "../lib/store.svelte";
+	import { baseCurrency, ownersInView, portfolio, positions, sales } from "../lib/store.svelte";
 	import Breakdown from "./Breakdown.svelte";
 	import HoldingsTable from "./HoldingsTable.svelte";
 	import Result from "./Result.svelte";
+	import ValueChart from "./ValueChart.svelte";
 
 	const { onOpen }: { onOpen: (assetId: string) => void } = $props();
 
 	const base = $derived(baseCurrency());
 	const list = $derived(holdings(positions(), portfolio.data.assets, ownersInView()));
 	const sums = $derived(totals(list));
+	const profits = $derived(profitsBy("assetId", sales(), ownersInView()));
 	const rows = $derived(
 		list.flatMap((holding) => {
 			const asset = portfolio.data.assets.find((a) => a.id === holding.assetId);
@@ -46,7 +48,17 @@
 				><Result result={sums.result} cost={sums.cost} currency={base} /></span
 			>
 		</div>
+		{#if profits.size}
+			<div>
+				<span class="label">Profit on sales</span>
+				<span class="big abt-num"
+					><Result {...totalProfit(profits.values())} currency={base} /></span
+				>
+			</div>
+		{/if}
 	</section>
+
+	<ValueChart />
 
 	<div class="columns">
 		<Breakdown {list} />

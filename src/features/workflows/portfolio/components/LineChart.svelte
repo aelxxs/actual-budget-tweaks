@@ -4,12 +4,22 @@
 	import { fmtPrice } from "../lib/format";
 	import type { PricePoint, Transaction } from "../lib/types";
 
-	/** The price over time, marked where it was bought and sold. */
+	/** A price or a value over time, marked where `transactions` bought and sold. */
 	const {
 		points,
 		currency,
-		transactions,
-	}: { points: PricePoint[]; currency: string; transactions: Transaction[] } = $props();
+		label,
+		transactions = [],
+		amounts = false,
+	}: {
+		points: PricePoint[];
+		currency: string;
+		label: string;
+		transactions?: Transaction[];
+		/** The points are what someone holds, not market prices, so privacy mode hides them. */
+		amounts?: boolean;
+	} = $props();
+	const fmt = $derived(amounts ? fmtAmount : fmtPrice);
 
 	const time = (date: string) => Date.parse(date);
 	const start = $derived(time(points[0].date));
@@ -49,13 +59,16 @@
 	}
 </script>
 
-<figure aria-label="Price over the past years, with purchases and sales marked">
+<figure aria-label={label}>
 	<figcaption>
 		<span class="now abt-num">
 			{#if at}
-				{formatDate(at.date)} · {fmtPrice(at.price, currency)}
+				{formatDate(at.date)} ·
+				<span class:abt-privacy-number={amounts}>{fmt(at.price, currency)}</span>
 			{:else}
-				{fmtPrice(points[points.length - 1].price, currency)}
+				<span class:abt-privacy-number={amounts}
+					>{fmt(points[points.length - 1].price, currency)}</span
+				>
 			{/if}
 		</span>
 		{#if marks.length}
@@ -73,8 +86,12 @@
 			<path class="area" d="{line}L100,100L0,100Z" />
 			<path class="line" d={line} />
 		</svg>
-		<span class="scale is-top abt-num">{fmtAmount(range.high, currency)}</span>
-		<span class="scale is-bottom abt-num">{fmtAmount(range.low, currency)}</span>
+		<span class="scale is-top abt-num" class:abt-privacy-number={amounts}
+			>{fmtAmount(range.high, currency)}</span
+		>
+		<span class="scale is-bottom abt-num" class:abt-privacy-number={amounts}
+			>{fmtAmount(range.low, currency)}</span
+		>
 		{#each marks as mark (mark.id)}
 			<span
 				class="mark is-placed"

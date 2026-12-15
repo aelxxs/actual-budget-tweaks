@@ -15,7 +15,7 @@
 		CalendarDays,
 		Folder,
 		Network,
-		ChartPie,
+		TrendingUp,
 		PanelLeftClose,
 		PanelLeftOpen,
 		Plus,
@@ -394,7 +394,7 @@
 			aria-label="Portfolio"
 			use:tooltip={"Portfolio"}
 		>
-			<ChartPie strokeWidth={1.5} />
+			<TrendingUp strokeWidth={1.5} />
 		</button>
 	{/if}
 	{#if showAccounts}

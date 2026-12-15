@@ -11,6 +11,7 @@
 		portfolio,
 		positions,
 		save,
+		type ActualAccount,
 	} from "../lib/store.svelte";
 	import type { PortfolioAccount } from "../lib/types";
 	import Result from "./Result.svelte";
@@ -56,7 +57,24 @@
 			})
 			.sort((a, b) => Number(a.account.archived) - Number(b.account.archived)),
 	);
+	const sums = $derived({
+		...totals(rows.flatMap((row) => row.shown)),
+		assets: new Set(rows.flatMap((row) => row.shown.map((h) => h.assetId))).size,
+		actual: rows.reduce((total, { actual }) => total + (actual?.balance ?? 0), 0),
+		difference: rows.reduce((total, row) => total + (differenceOf(row) ?? 0), 0),
+	});
 	let failed = $state(false);
+
+	/** The portfolio's value minus the linked balance, where the two can be compared. */
+	function differenceOf({
+		everyone,
+		actual,
+	}: {
+		everyone: number;
+		actual?: ActualAccount;
+	}): number | null {
+		return actual && comparable ? everyone - actual.balance / numberPrefs.scale : null;
+	}
 
 	async function toggleArchived(account: PortfolioAccount) {
 		failed = false;
@@ -74,8 +92,10 @@
 		<p class="problem" role="alert">Couldn't save this to the budget. Try again.</p>
 	{/if}
 	<Table {columns} label="Accounts" actions>
-		{#each rows as { account, shown, everyone, used, actual } (account.id)}
-			{@const sums = totals(shown)}
+		{#each rows as row (row.account.id)}
+			{@const { account, shown, used, actual } = row}
+			{@const own = totals(shown)}
+			{@const difference = differenceOf(row)}
 			<tr>
 				<td>
 					<button type="button" class="name" onclick={() => onEdit(account)}>{account.name}</button>
@@ -91,25 +111,18 @@
 					</span>
 				</td>
 				<td class="num">{shown.length}</td>
-				<td class="num"><span class="abt-privacy-number">{fmtAmount(sums.value, base)}</span></td>
-				<td class="num"><Result result={sums.result} cost={sums.cost} currency={base} /></td>
+				<td class="num"><span class="abt-privacy-number">{fmtAmount(own.value, base)}</span></td>
+				<td class="num"><Result result={own.result} cost={own.cost} currency={base} /></td>
 				{#if linked}
 					<td class="num">
 						{#if actual}
 							<span class="abt-privacy-number">{fmtMoney(actual.balance)}</span>
-							<span class="sub">{actual.name}</span>
 						{:else if account.actualAccountId}
 							<span class="sub">Account not found</span>
 						{/if}
 					</td>
 					<td class="num">
-						{#if actual && comparable}
-							<span class="abt-privacy-number"
-								>{fmtAmount(everyone - actual.balance / numberPrefs.scale, base, {
-									sign: true,
-								})}</span
-							>
-						{/if}
+						{#if difference !== null}<Result result={difference} currency={base} />{/if}
 					</td>
 				{/if}
 				<td class="actions">
@@ -143,6 +156,21 @@
 				</td>
 			</tr>
 		{/each}
+		{#snippet footer()}
+			<tr>
+				<td>Total</td>
+				<td class="num">{sums.assets}</td>
+				<td class="num"><span class="abt-privacy-number">{fmtAmount(sums.value, base)}</span></td>
+				<td class="num"><Result result={sums.result} cost={sums.cost} currency={base} /></td>
+				{#if linked}
+					<td class="num"><span class="abt-privacy-number">{fmtMoney(sums.actual)}</span></td>
+					<td class="num">
+						{#if comparable}<Result result={sums.difference} currency={base} />{/if}
+					</td>
+				{/if}
+				<td></td>
+			</tr>
+		{/snippet}
 	</Table>
 	{#if linked}
 		<p>

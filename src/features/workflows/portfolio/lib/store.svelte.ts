@@ -3,7 +3,16 @@ import { getCurrencyCode, loadCurrency } from "@lib/format/currency";
 import { createLogger } from "@lib/logger";
 import { UNASSIGNED, replay } from "./calculations";
 import { exchangeRate, latestPrice } from "./market";
-import { CURRENCY_KEY, readPortfolio, recordKey, type Kind, type Records } from "./records";
+import type { ImportPlan } from "./csv";
+import {
+	CURRENCY_KEY,
+	orderKey,
+	readPortfolio,
+	recordKey,
+	type Kind,
+	type Ordered,
+	type Records,
+} from "./records";
 import type { Asset, PortfolioData } from "./types";
 
 const log = createLogger("portfolio");
@@ -40,6 +49,7 @@ export const portfolio = $state({
 
 const ledger = $derived(replay(portfolio.data.transactions));
 export const positions = () => ledger.positions;
+export const sales = () => ledger.sales;
 export const oversold = () => ledger.oversold;
 
 /** The currency every total is in: fixed by the first record, the budget's own until then. */
@@ -94,9 +104,20 @@ async function loadActualAccounts(): Promise<ActualAccount[]> {
 	);
 }
 
+/** Linked accounts go by their name in Actual; the saved one is for when that account is gone. */
+function withActualNames(data: PortfolioData): PortfolioData {
+	const names = new Map(portfolio.actualAccounts.map(({ id, name }) => [id, name]));
+	const accounts = data.accounts.map((account) => ({
+		...account,
+		name: names.get(account.actualAccountId ?? "") ?? account.name,
+	}));
+	return { ...data, accounts: accounts.sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
 async function refreshActualAccounts(): Promise<void> {
 	try {
 		portfolio.actualAccounts = await loadActualAccounts();
+		portfolio.data = withActualNames(portfolio.data);
 	} catch (err) {
 		log.warn("failed to read Actual's accounts", err);
 	}
@@ -111,7 +132,7 @@ export async function load(): Promise<void> {
 			started = writes;
 			prefs = await send<Record<string, string | null | undefined>>("preferences/get");
 		} while (started !== writes);
-		portfolio.data = readPortfolio(prefs);
+		portfolio.data = withActualNames(readPortfolio(prefs));
 		portfolio.status = "ready";
 	} catch (err) {
 		log.error("failed to load", err);
@@ -154,6 +175,43 @@ export async function remove(kind: Kind, id: string): Promise<void> {
 export async function setCurrency(code: string): Promise<void> {
 	await write(CURRENCY_KEY, code);
 	await load();
+}
+
+/** Puts owners or profiles in the order of `ids`, on screen right away. */
+export async function setOrder(kind: Ordered, ids: string[]): Promise<void> {
+	const arrange = <T extends { id: string }>(items: T[]) =>
+		[...items].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+	if (kind === "owner") {
+		portfolio.data.owners = arrange(portfolio.data.owners);
+	} else {
+		portfolio.data.profiles = arrange(portfolio.data.profiles);
+	}
+	try {
+		await write(orderKey(kind), ids);
+	} finally {
+		await load();
+	}
+}
+
+/** Saves what an import adds and changes, what others refer to first. */
+export async function saveImport(plan: ImportPlan): Promise<void> {
+	try {
+		if (!portfolio.data.currency) {
+			await write(CURRENCY_KEY, plan.currency);
+		}
+		for (const [kind, items] of [
+			["owner", plan.owners],
+			["account", plan.accounts],
+			["asset", plan.assets],
+			["tx", plan.transactions],
+		] as const) {
+			for (const item of items) {
+				await write(recordKey(kind, item.id), item);
+			}
+		}
+	} finally {
+		await load();
+	}
 }
 
 /** Deletes an asset with its transactions, those first so a failure can't leave them orphaned. */

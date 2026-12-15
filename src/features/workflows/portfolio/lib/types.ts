@@ -97,6 +97,17 @@ export interface Position {
 	cost: number;
 }
 
+/** What one owner made on the units a sale sold, in the portfolio currency. */
+export interface Sale {
+	transactionId: string;
+	assetId: string;
+	ownerId: string;
+	/** Received, after the sale's own costs. */
+	proceeds: number;
+	/** What those units cost, with the costs of buying them, oldest first. */
+	cost: number;
+}
+
 export interface Holding {
 	assetId: string;
 	quantity: number;

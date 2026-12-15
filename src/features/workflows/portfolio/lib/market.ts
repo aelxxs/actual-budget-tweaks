@@ -177,3 +177,20 @@ export async function priceHistory(symbol: string): Promise<Series> {
 	}
 	return series;
 }
+
+const histories = new Map<string, Promise<Series>>();
+
+/** Every day's close from just before `from` until now, remembered until the page reloads. */
+export function dailyHistory(symbol: string, from: string): Promise<Series> {
+	const key = `${symbol} ${from} ${new Date().toDateString()}`;
+	const found =
+		histories.get(key) ??
+		chart(symbol, {
+			interval: "1d",
+			period1: String(Date.parse(`${from}T00:00:00Z`) / 1000 - 10 * 86_400),
+			period2: String(Math.floor(Date.now() / 1000)),
+		});
+	histories.set(key, found);
+	found.catch(() => histories.delete(key));
+	return found;
+}

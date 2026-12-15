@@ -9,12 +9,14 @@
 	import AssetDialog from "./components/AssetDialog.svelte";
 	import Assets from "./components/Assets.svelte";
 	import ConfirmDialog from "./components/ConfirmDialog.svelte";
+	import ImportDialog from "./components/ImportDialog.svelte";
 	import NameDialog from "./components/NameDialog.svelte";
 	import Overview from "./components/Overview.svelte";
 	import Setup from "./components/Setup.svelte";
 	import TransactionDialog from "./components/TransactionDialog.svelte";
 	import Transactions from "./components/Transactions.svelte";
 	import { breaksSales } from "./lib/calculations";
+	import type { ImportPlan } from "./lib/csv";
 	import {
 		load,
 		oversold,
@@ -43,6 +45,7 @@
 		| { kind: "account"; account?: PortfolioAccount }
 		| { kind: "tx"; transaction?: Transaction; copy?: boolean; assetId?: string }
 		| { kind: "name"; of: "owner" | "profile"; item?: Owner | Profile }
+		| { kind: "import"; plan: ImportPlan }
 		| { kind: "confirm"; title: string; message: string; run: () => Promise<void> };
 	let dialog = $state.raw<Dialog | null>(null);
 	const close = () => (dialog = null);
@@ -213,6 +216,7 @@
 			{:else if tab === "setup"}
 				<Setup
 					onEdit={(of, item) => (dialog = { kind: "name", of, item })}
+					onImport={(plan) => (dialog = { kind: "import", plan })}
 					onDelete={(of, item) =>
 						(dialog = {
 							kind: "confirm",
@@ -299,6 +303,8 @@
 	/>
 {:else if dialog?.kind === "name"}
 	<NameDialog kind={dialog.of} item={dialog.item} onClose={close} />
+{:else if dialog?.kind === "import"}
+	<ImportDialog plan={dialog.plan} onClose={close} />
 {:else if dialog?.kind === "confirm"}
 	<ConfirmDialog
 		title={dialog.title}
