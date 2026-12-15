@@ -559,7 +559,7 @@
 {#snippet pageTitle()}
 	<div class="page-title">
 		<img class="title-logo" src={logoUrl} alt="" />
-		<h2>Actual Budget Tweaks</h2>
+		<h2>Actual Karomas</h2>
 		{#if hasNotes}
 			<button
 				type="button"
@@ -791,7 +791,7 @@
 
 {#if showOffDialog}
 	<Dialog
-		title="Turn off Actual Budget Tweaks?"
+		title="Turn off Actual Karomas?"
 		label="Turn off ABT"
 		alert
 		busy={turningOff}

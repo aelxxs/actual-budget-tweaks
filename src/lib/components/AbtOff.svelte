@@ -14,7 +14,7 @@
 <div class="off">
 	<div class="title">
 		<img src={logoUrl} alt="" />
-		<h2>Actual Budget Tweaks is off</h2>
+		<h2>Actual Karomas is off</h2>
 	</div>
 	<p>
 		Actual runs as it would without the extension. Your settings, themes and sidebar layout are kept

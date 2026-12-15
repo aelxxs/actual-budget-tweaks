@@ -24,7 +24,7 @@
 	<div class="toast__header">
 		<img class="toast__logo" src={iconUrl} alt="" />
 		<div class="toast__heading">
-			<div class="toast__eyebrow">Actual Budget Tweaks</div>
+			<div class="toast__eyebrow">Actual Karomas</div>
 			<div class="toast__title">Updated to v{version}</div>
 		</div>
 		<button

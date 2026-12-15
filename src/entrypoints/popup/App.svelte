@@ -99,11 +99,11 @@
 <main>
 	<header>
 		<div class="title-row">
-			<h1>Actual Budget Tweaks</h1>
+			<h1>Actual Karomas</h1>
 			<label class="switch" title={enabled ? "Turn off ABT" : "Turn on ABT"}>
 				<input type="checkbox" role="switch" checked={enabled} onchange={toggle} />
 				<span class="track" aria-hidden="true"></span>
-				<span class="sr-only">Actual Budget Tweaks on</span>
+				<span class="sr-only">Actual Karomas on</span>
 			</label>
 		</div>
 		<div class="status" data-status={status} role="status" aria-live="polite">

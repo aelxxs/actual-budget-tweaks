@@ -230,7 +230,7 @@
 	style:top="{pos.top}px"
 	style:left="{pos.left}px"
 	role="dialog"
-	aria-label="Welcome to Actual Budget Tweaks"
+	aria-label="Welcome to Actual Karomas"
 >
 	<div class="head">
 		<img class="head__logo" src={logoUrl} alt="" />

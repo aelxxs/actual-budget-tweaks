@@ -31,7 +31,7 @@ export default defineConfig({
 	outDir: resolve(__dirname, ".output"),
 	modules: ["@wxt-dev/module-svelte"],
 	manifest: {
-		name: "Actual Budget – Tweaks",
+		name: "Actual Karomas",
 		description:
 			"Tweaks for Actual Budget: an insights panel, a spending calendar, guided reconciling, new themes and a redesigned sidebar.",
 		permissions: ["storage", "tabs"],
