@@ -88,7 +88,14 @@ async function createBudget(page: Page): Promise<string> {
 	await signIn.press("Enter");
 
 	await page.getByRole("button", { name: "Start budgeting" }).click();
-	await expect(page.locator(BUDGET_TABLE)).toBeVisible({ timeout: 30_000 });
+	// Edge asks for budget options first; latest goes straight to the budget.
+	const create = page.getByRole("button", { name: "Create budget" });
+	const table = page.locator(BUDGET_TABLE);
+	await expect(create.or(table)).toBeVisible({ timeout: 30_000 });
+	if (await create.isVisible()) {
+		await create.click();
+	}
+	await expect(table).toBeVisible({ timeout: 30_000 });
 	await page.waitForFunction(() => typeof (window as { $send?: unknown }).$send === "function");
 	return page.evaluate(async () => {
 		const send = (
