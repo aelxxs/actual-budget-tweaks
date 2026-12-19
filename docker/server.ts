@@ -132,7 +132,13 @@ async function handleYahooChart(
 		return;
 	}
 
-	const symbol = decodeURIComponent(urlPath.slice(YAHOO_CHART_PREFIX.length));
+	let symbol: string;
+	try {
+		symbol = decodeURIComponent(urlPath.slice(YAHOO_CHART_PREFIX.length));
+	} catch {
+		res.writeHead(400).end();
+		return;
+	}
 	if (!SYMBOL_RE.test(symbol)) {
 		res.writeHead(400).end();
 		return;
@@ -217,6 +223,12 @@ function proxyToActual(req: IncomingMessage, res: ServerResponse): void {
 	delete headers["if-modified-since"];
 
 	const upstreamReq = upstream.request(upstreamOptions(req, headers), (upstreamRes) => {
+		upstreamRes.on("error", (err) => {
+			if (!res.destroyed) {
+				console.warn("[abt-sidecar] upstream response error:", err.message);
+				res.destroy();
+			}
+		});
 		const status = upstreamRes.statusCode ?? 502;
 		const contentType = upstreamRes.headers["content-type"] || "";
 		// Actual's service worker precaches index.html; a new revision makes it refetch the
@@ -251,11 +263,20 @@ function proxyToActual(req: IncomingMessage, res: ServerResponse): void {
 	});
 
 	upstreamReq.on("error", (err) => {
-		console.warn("[abt-sidecar] upstream error:", err.message);
-		if (!res.headersSent) {
-			res.writeHead(502);
+		if (res.destroyed) {
+			return;
 		}
-		res.end("Bad gateway");
+		console.warn("[abt-sidecar] upstream error:", err.message);
+		if (res.headersSent) {
+			res.destroy();
+			return;
+		}
+		res.writeHead(502).end("Bad gateway");
+	});
+	res.on("close", () => {
+		if (!res.writableFinished) {
+			upstreamReq.destroy();
+		}
 	});
 	req.pipe(upstreamReq);
 }
