@@ -198,3 +198,30 @@ test("a feature's write before the first pull doesn't overwrite the user's synce
 	assert.equal(fixture.stored.get("density"), "compact");
 	fixture.stop();
 });
+
+test("reads actuali account icons as a read-only fallback without pushing back", async () => {
+	const logoUrl = "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&url=https://chase.com&size=128";
+	const fixture = await setup(
+		{},
+		{
+			a: {
+				"abt:abt-account-icons": JSON.stringify({ acc1: { type: "emoji", value: "💳" } }),
+				"actuali:icon:account:acc1": JSON.stringify({ icon: "emoji:🏦" }),
+				"actuali:icon:account:acc2": JSON.stringify({ icon: `logo:${logoUrl}`, color: "3478F6" }),
+				"actuali:icon:account:acc3": JSON.stringify({ icon: "emoji:💰" }),
+				"actuali:icon:account:acc4": JSON.stringify({ icon: "symbol:creditcard" }),
+				"actuali:icon:account:acc5": JSON.stringify({ icon: "logo:https://evil.example/a.png" }),
+			},
+		},
+	);
+	assert.deepEqual(fixture.stored.get("abt-account-icons"), {
+		acc1: { type: "emoji", value: "💳" },
+		acc2: { type: "url", value: logoUrl },
+		acc3: { type: "emoji", value: "💰" },
+	});
+	assert.equal(
+		fixture.saves.some(({ id }) => id === "abt:abt-account-icons"),
+		false,
+	);
+	fixture.stop();
+});

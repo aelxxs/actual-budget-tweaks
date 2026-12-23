@@ -23,6 +23,66 @@ const EXTRA_KEYS = [
  * look and feel, kept per user when the server has several (see remoteKey).
  */
 const BUDGET_DATA = new Set(["category-colors", "abt-account-icons", "abt-category-icons"]);
+const ACTUALI_ACCOUNT_ICON_PREFIX = "actuali:icon:account:";
+const LOGO_URL_RE = /^https:\/\/t1\.gstatic\.com\/faviconV2(?:\?|$)/i;
+
+function parseActualiAccountIcon(
+	raw: string | null | undefined,
+): { type: "emoji" | "url"; value: string } | null {
+	if (!raw) {
+		return null;
+	}
+	try {
+		const parsed = JSON.parse(raw) as { icon?: unknown };
+		if (typeof parsed?.icon !== "string") {
+			return null;
+		}
+		if (parsed.icon.startsWith("logo:")) {
+			const url = parsed.icon.slice("logo:".length);
+			return LOGO_URL_RE.test(url) ? { type: "url", value: url } : null;
+		}
+		if (parsed.icon.startsWith("emoji:")) {
+			const emoji = parsed.icon.slice("emoji:".length);
+			return emoji ? { type: "emoji", value: emoji } : null;
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Read-only fallback from Actuali's per-account preference rows (`actuali:icon:account:<id>`).
+ * ABT's own `abt:abt-account-icons` entries take precedence and Actuali entries are never pushed back.
+ */
+function mergeActualiAccountIcons(
+	value: unknown,
+	prefs: Record<string, string | null | undefined>,
+): Record<string, unknown> | undefined {
+	const base =
+		value && typeof value === "object" && !Array.isArray(value)
+			? { ...(value as Record<string, unknown>) }
+			: {};
+	let added = false;
+	for (const [prefKey, raw] of Object.entries(prefs)) {
+		if (!prefKey.startsWith(ACTUALI_ACCOUNT_ICON_PREFIX)) {
+			continue;
+		}
+		const accountId = prefKey.slice(ACTUALI_ACCOUNT_ICON_PREFIX.length);
+		if (!accountId || accountId in base) {
+			continue;
+		}
+		const icon = parseActualiAccountIcon(raw);
+		if (icon) {
+			base[accountId] = icon;
+			added = true;
+		}
+	}
+	if (added) {
+		return base;
+	}
+	return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+}
 
 /**
  * Data this browser keeps per budget, keyed by the budget's local id, which differs on every
@@ -296,6 +356,9 @@ export function startSettingsSync(settings: Setting[]): () => void {
 			// Their own copy from now on, which their later changes update.
 			if (firstVisit && remote != null) {
 				void push(key, value);
+			}
+			if (key === "abt-account-icons") {
+				value = mergeActualiAccountIcons(value, prefs);
 			}
 			if (sameValue(local, value)) {
 				continue;
