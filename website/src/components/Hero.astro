@@ -43,6 +43,9 @@ const base = import.meta.env.BASE_URL;
 					rel="noopener"
 				><img src={`${base}icon/firefox.svg`} alt="" class="btn__icon" /> Add to Firefox</a>
 			</div>
+			<p class="hero__demo" data-hero-enter="3">
+				Or <a href="https://abt-demo.aelxxs.workers.dev" target="_blank" rel="noopener">try the demo</a>, a sample budget that runs in your browser.
+			</p>
 		</div>
 
 		<div class="hero__screenshot" data-hero-enter="4">
@@ -175,6 +178,23 @@ const base = import.meta.env.BASE_URL;
 	}
 
 	.hero__sub a:hover {
+		text-decoration-color: var(--accent);
+	}
+
+	.hero__demo {
+		font-size: 0.9rem;
+		color: var(--text-secondary);
+		text-align: center;
+	}
+
+	.hero__demo a {
+		color: var(--text);
+		text-decoration: underline;
+		text-decoration-color: var(--border-strong);
+		text-underline-offset: 2px;
+	}
+
+	.hero__demo a:hover {
 		text-decoration-color: var(--accent);
 	}
 

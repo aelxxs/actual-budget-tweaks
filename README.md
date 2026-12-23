@@ -23,6 +23,8 @@
     <a href="https://abt.alexis.lol"><strong>Website</strong></a>
     ·
     <a href="https://abt.alexis.lol/features">All settings</a>
+    ·
+    <a href="https://abt-demo.aelxxs.workers.dev">Try the demo</a>
     <br />
     <br />
     <b>Install from your browser's extension store:</b><br />
