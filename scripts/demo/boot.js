@@ -52,9 +52,10 @@
 	label.textContent = "ABT demo · Get the extension";
 	label.style.cssText = [
 		"position: fixed",
-		"top: 8px",
+		// Centred in the empty middle of Actual's top bar.
+		"top: 26px",
 		"left: 50%",
-		"transform: translateX(-50%)",
+		"transform: translate(-50%, -50%)",
 		"z-index: 2147483000",
 		"padding: 4px 12px",
 		"border-radius: 999px",
