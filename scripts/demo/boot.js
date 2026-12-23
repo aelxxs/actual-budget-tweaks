@@ -2,6 +2,16 @@
 // settings; everything stays in the visitor's browser.
 (() => {
 	const DEMO = __DEMO_SETTINGS__;
+	const SEEDED = "abt-demo-seeded";
+
+	function writeLocal() {
+		for (const [key, value] of Object.entries(DEMO.settings)) {
+			localStorage.setItem(`local:${key}`, JSON.stringify(value));
+		}
+		for (const [key, value] of Object.entries(DEMO.pageStorage)) {
+			localStorage.setItem(key, value);
+		}
+	}
 
 	// The budget's copy of ABT's settings wins over local storage, so they go into the budget.
 	async function seed() {
@@ -15,35 +25,66 @@
 				: null;
 			if (id) {
 				for (const [key, value] of Object.entries(DEMO.settings)) {
-					localStorage.setItem(`local:${key}`, JSON.stringify(value));
 					await window.$send("preferences/save", {
 						id: `abt:${key}`,
 						value: JSON.stringify(value),
 					});
 				}
-				for (const [key, value] of Object.entries(DEMO.pageStorage)) {
-					localStorage.setItem(key, value);
-				}
+				localStorage.setItem(SEEDED, "1");
 				location.reload();
 				return;
 			}
 			await new Promise((r) => setTimeout(r, 200));
 		}
+		cover.remove();
 	}
 
-	// Actual's welcome screen only shows with no budget yet; its own demo button makes one.
-	const openDemo = new MutationObserver(() => {
-		const button = [...document.querySelectorAll("button")].find(
-			(b) => b.textContent?.trim() === "Try the demo",
-		);
-		if (button) {
-			openDemo.disconnect();
-			button.click();
-			void seed();
-		}
-	});
-	openDemo.observe(document.documentElement, { childList: true, subtree: true });
-	setTimeout(() => openDemo.disconnect(), 30_000);
+	const cover = document.createElement("div");
+	cover.textContent = "Loading the demo…";
+	cover.style.cssText = [
+		"position: fixed",
+		"inset: 0",
+		"z-index: 2147483001",
+		"display: grid",
+		"place-items: center",
+		"background: #f4f4f7",
+		"color: #6b6b7b",
+		"font: 500 14px/1.5 system-ui, sans-serif",
+	].join(";");
+
+	if (!localStorage.getItem(SEEDED)) {
+		writeLocal();
+		document.body.append(cover);
+
+		// Actual's welcome screen only shows with no budget yet; its own demo button makes one.
+		let clicked = false;
+		const openDemo = new MutationObserver(() => {
+			if (clicked) {
+				return;
+			}
+			const button = [...document.querySelectorAll("button")].find(
+				(b) => b.textContent?.trim() === "Try the demo",
+			);
+			if (button) {
+				clicked = true;
+				openDemo.disconnect();
+				button.click();
+				void seed();
+			} else if (location.pathname.startsWith("/budget")) {
+				// A visitor from before the seeded flag already has the demo budget.
+				openDemo.disconnect();
+				localStorage.setItem(SEEDED, "1");
+				cover.remove();
+			}
+		});
+		openDemo.observe(document.documentElement, { childList: true, subtree: true });
+		setTimeout(() => {
+			if (!clicked) {
+				openDemo.disconnect();
+				cover.remove();
+			}
+		}, 30_000);
+	}
 
 	const label = document.createElement("a");
 	label.href = "https://abt.alexis.lol";
