@@ -23,16 +23,19 @@ function watchDatePrefs(): void {
 		return;
 	}
 	watching = true;
-	onSyncedPref("dateFormat", (value) => {
-		if (value) {
-			prefs.dateFormat = value;
-		}
-	});
-	onSyncedPref("firstDayOfWeekIdx", (value) => {
-		const day = Number(value);
-		if (value != null && Number.isInteger(day) && day >= 0 && day <= 6) {
-			prefs.firstDayOfWeek = day;
-		}
+	// Deferred: the bridge answers at once, and templates format dates mid-render, where Svelte forbids setting state.
+	queueMicrotask(() => {
+		onSyncedPref("dateFormat", (value) => {
+			if (value) {
+				prefs.dateFormat = value;
+			}
+		});
+		onSyncedPref("firstDayOfWeekIdx", (value) => {
+			const day = Number(value);
+			if (value != null && Number.isInteger(day) && day >= 0 && day <= 6) {
+				prefs.firstDayOfWeek = day;
+			}
+		});
 	});
 }
 

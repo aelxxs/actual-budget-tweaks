@@ -297,7 +297,8 @@ export function startSettingsSync(settings: Setting[]): () => void {
 			if (firstVisit && remote != null) {
 				void push(key, value);
 			}
-			if (sameValue(local, value)) {
+			// Never set reads as its default, so a fresh browser has nothing to reload for.
+			if (sameValue(local === undefined ? defaults.get(key) : local, value)) {
 				continue;
 			}
 			await adopt(key, () => (value === undefined ? removeValue(key) : setValue(key, value)));
