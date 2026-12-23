@@ -29,7 +29,9 @@
 		"generate:glyphs": "node scripts/generate-glyphs.mjs && prettier --write src/lib/glyphs.ts",
 		"generate:large-budget": "node scripts/generate-large-budget.mjs",
 		"new-feature": "node scripts/new-feature.mjs",
-		"postinstall": "wxt prepare"
+		"postinstall": "wxt prepare",
+		"demo:build": "node scripts/demo/build.mjs",
+		"demo:serve": "node scripts/demo/serve.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
