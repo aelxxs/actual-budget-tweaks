@@ -79,4 +79,7 @@ writeFileSync(
 	),
 );
 
+// Workers reject Actual's `/* /index.html 200` rule as a loop; wrangler.jsonc's SPA mode does its job.
+rmSync(join(OUT, "_redirects"), { force: true });
+
 console.log(`Demo built in .output/demo: Actual ${actual}, ABT ${abtVersion}.`);

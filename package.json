@@ -31,7 +31,8 @@
 		"new-feature": "node scripts/new-feature.mjs",
 		"postinstall": "wxt prepare",
 		"demo:build": "node scripts/demo/build.mjs",
-		"demo:serve": "node scripts/demo/serve.mjs"
+		"demo:serve": "node scripts/demo/serve.mjs",
+		"demo:deploy": "npx wrangler deploy --config scripts/demo/wrangler.jsonc"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
