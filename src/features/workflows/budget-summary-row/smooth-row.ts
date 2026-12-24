@@ -18,9 +18,12 @@ export function smoothRow(getItems: () => HTMLElement[]): () => void {
 	let done: ReturnType<typeof setTimeout> | undefined;
 	const observed = new Set<HTMLElement>();
 	const mountedAt = performance.now();
+	let rowWidth = 0;
 
 	const measure = (items: HTMLElement[]) =>
 		new Map(items.map((el) => [el, el.getBoundingClientRect().width]));
+	const measureRow = (items: HTMLElement[]) =>
+		items[0]?.parentElement?.getBoundingClientRect().width ?? 0;
 
 	function release(items: HTMLElement[]) {
 		for (const el of items) {
@@ -45,6 +48,10 @@ export function smoothRow(getItems: () => HTMLElement[]): () => void {
 
 		const next = measure(items);
 		const nextTexts = new Map(items.map((el) => [el, el.textContent ?? ""]));
+		const nextRowWidth = measureRow(items);
+		// The row itself resized (a side panel opening, the window): the cards follow it at once.
+		const rowResized = Math.abs(nextRowWidth - rowWidth) > 0.5;
+		rowWidth = nextRowWidth;
 		const moved = items.some((el) => {
 			const before = widths.get(el);
 			return before !== undefined && Math.abs(before - next.get(el)!) > 0.5;
@@ -54,7 +61,7 @@ export function smoothRow(getItems: () => HTMLElement[]): () => void {
 		const prev = widths;
 		widths = next;
 		texts = nextTexts;
-		if (!moved || !contentChanged || reducedMotion.matches) {
+		if (!moved || !contentChanged || rowResized || reducedMotion.matches) {
 			return;
 		}
 		if (performance.now() - mountedAt < SETTLE_MS) {
@@ -83,6 +90,7 @@ export function smoothRow(getItems: () => HTMLElement[]): () => void {
 		resize.observe(el);
 	}
 	widths = measure(getItems());
+	rowWidth = measureRow(getItems());
 	texts = new Map(getItems().map((el) => [el, el.textContent ?? ""]));
 
 	return () => {
