@@ -241,9 +241,17 @@ export function startSettingsSync(settings: Setting[]): () => void {
 
 	// Writes before the budget's settings are read (a feature starting up) would overwrite them.
 	let pulled = false;
+	// Changed while a pull ran, so newer than what it read: it keeps them and saves them after.
+	const changedDuringPull = new Set<string>();
 
 	onSetValue((key, value) => {
-		if (applying || paused || !pulled || !isBudgetLoaded()) {
+		if (applying || paused || !isBudgetLoaded()) {
+			return;
+		}
+		if (pulling && synced.has(key)) {
+			changedDuringPull.add(key);
+		}
+		if (!pulled) {
 			return;
 		}
 		if (synced.has(key)) {
@@ -292,6 +300,9 @@ export function startSettingsSync(settings: Setting[]): () => void {
 				} catch {
 					log.error(`invalid preference "${key}"; using its default`);
 				}
+			}
+			if (changedDuringPull.has(key)) {
+				continue;
 			}
 			// Their own copy from now on, which their later changes update.
 			if (firstVisit && remote != null) {
@@ -344,6 +355,13 @@ export function startSettingsSync(settings: Setting[]): () => void {
 				}
 			}
 		}
+		for (const key of changedDuringPull) {
+			void push(
+				key,
+				(await hasValue(key)) ? await getValue<unknown>(key, null) : defaults.get(key),
+			);
+		}
+		changedDuringPull.clear();
 		pulled = true;
 		pulledNow = true;
 		for (const listener of pulledListeners) {
