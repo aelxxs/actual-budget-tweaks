@@ -59,7 +59,8 @@ import {
 	summarizeIncome,
 	trendCellNames,
 	trendMonths,
-	upcomingSchedules,
+	scheduleTimeline,
+	type SchedulePayment,
 	withGoalPlans,
 } from "./overview";
 import {
@@ -534,6 +535,7 @@ async function loadOverview(sheet: string): Promise<{
 	const [
 		cells,
 		schedules,
+		payments,
 		pastCells,
 		nextCells,
 		nextMonthGoalTotal,
@@ -544,6 +546,15 @@ async function loadOverview(sheet: string): Promise<{
 	] = await Promise.all([
 		readCells(sheet, monthCellNames(cats, tracking)),
 		query<Schedule[]>("schedules", { filter: { tombstone: false, completed: false } }),
+		query<SchedulePayment[]>("transactions", {
+			filter: {
+				tombstone: false,
+				schedule: { $ne: null },
+				date: { $gte: `${currentMonth()}-01` },
+			},
+			select: ["id", "date", "amount", "schedule", { scheduleName: "schedule.name" }],
+			options: { splits: "none" },
+		}).catch(() => []),
 		Promise.all(
 			months.slice(0, -1).map((k) => readCells(monthToSheet(k), trendCellNames(cats, tracking))),
 		),
@@ -581,7 +592,7 @@ async function loadOverview(sheet: string): Promise<{
 		longGoals: withGoalPlans(categorySummary.longGoals, templates, monthKey),
 		...spendingSplit(cats, cells, templates),
 		totalSpent: tracking ? Math.abs(cells.get("total-spent") ?? 0) : categorySummary.totalSpent,
-		upcomingSchedules: upcomingSchedules(schedules ?? []),
+		...timelineData(scheduleTimeline(schedules ?? [], payments)),
 		trend,
 		nextMonthKey,
 		nextMonthBudgeted: Math.abs(nextCells.get("total-budgeted") ?? 0),
@@ -1187,3 +1198,7 @@ export const templatePlan = defineSetting({
 		};
 	},
 });
+
+function timelineData({ rows, overdue }: ReturnType<typeof scheduleTimeline>) {
+	return { scheduleTimeline: rows, overdueSchedules: overdue };
+}

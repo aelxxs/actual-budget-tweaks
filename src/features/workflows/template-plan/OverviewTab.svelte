@@ -618,37 +618,76 @@
 	{/snippet}
 
 	{#snippet comingUpCard()}
+		{@const timeline = data.scheduleTimeline}
+		{@const overdue = data.overdueSchedules}
+		{@const upcoming = timeline.filter((s) => s.status === "due")}
+		{@const ahead = [...overdue, ...upcoming]}
+		{@const missedCount = overdue.length}
+		{@const hiddenOverdue = missedCount - timeline.filter((s) => s.status === "missed").length}
+		{@const nextIndex = timeline.findIndex((s) => s.status === "due")}
 		<Section
 			title="Coming up"
-			count={data.upcomingSchedules.length > 0
-				? `${data.upcomingSchedules.length} upcoming`
+			count={ahead.length > 0
+				? [missedCount > 0 && `${missedCount} overdue`, `${ahead.length - missedCount} upcoming`]
+						.filter(Boolean)
+						.join(" · ")
 				: undefined}
 		>
-			{#if data.upcomingSchedules.length > 0}
-				{@const upcoming = data.upcomingSchedules}
-				{@const due = upcoming.reduce((sum, s) => sum + Math.min(0, s.amount ?? 0), 0)}
-				{@const incoming = upcoming.reduce((sum, s) => sum + Math.max(0, s.amount ?? 0), 0)}
+			{#if timeline.length > 0}
+				{@const sum = (list: typeof timeline, sign: 1 | -1) =>
+					list.reduce((total, s) => total + Math.max(0, sign * (s.amount ?? 0)), 0)}
+				{@const paid = sum(
+					timeline.filter((s) => s.status === "paid"),
+					-1,
+				)}
+				{@const due = sum(ahead, -1)}
+				{@const incoming = sum(ahead, 1)}
+				{#if hiddenOverdue > 0}
+					<p class="abt-tab-overview-note" data-lead>
+						{hiddenOverdue} earlier overdue, from {formatDayMonth(overdue[0].date)}
+					</p>
+				{/if}
 				<div class="abt-tab-overview-timeline">
-					{#each data.upcomingSchedules as s, i (s.id)}
+					{#each timeline as s, i (s.id)}
 						<Row
 							name={s.name}
+							meta={s.status === "missed" ? "Overdue" : null}
 							value={s.label ?? undefined}
-							tone={s.amount !== null && s.amount > 0 ? "positive" : undefined}
+							tone={s.status !== "due"
+								? "muted"
+								: s.amount !== null && s.amount > 0
+									? "positive"
+									: undefined}
 						>
+							{#snippet label()}
+								<span class:abt-tab-overview-past={s.status !== "due"}>{s.name}</span>
+							{/snippet}
 							{#snippet leading()}
-								<span class="abt-tab-overview-sched-date" data-next={i === 0 || undefined}
-									>{formatDayMonth(s.nextDate)}</span
+								<span
+									class="abt-tab-overview-sched-date"
+									data-status={s.status}
+									data-next={i === nextIndex || undefined}>{formatDayMonth(s.date)}</span
 								>
-								<span class="abt-tab-overview-node" data-next={i === 0 || undefined}></span>
+								<span
+									class="abt-tab-overview-node"
+									data-status={s.status}
+									data-next={i === nextIndex || undefined}
+								></span>
 							{/snippet}
 						</Row>
 					{/each}
 				</div>
-				{#if due < 0 || incoming > 0}
+				{#if paid > 0 || due > 0 || incoming > 0}
 					<p class="abt-tab-overview-note abt-privacy-number">
-						{[due < 0 && `${fmtMoney(-due)} due`, incoming > 0 && `${fmtMoney(incoming)} coming in`]
+						{[
+							paid > 0 && `${fmtMoney(paid)} paid`,
+							due > 0 && `${fmtMoney(due)} due`,
+							incoming > 0 && `${fmtMoney(incoming)} coming in`,
+						]
 							.filter(Boolean)
-							.join(" · ")} through {formatDayMonth(upcoming[upcoming.length - 1].nextDate)}
+							.join(" · ")}{upcoming.length > 0
+							? ` through ${formatDayMonth(upcoming[upcoming.length - 1].date)}`
+							: ""}
 					</p>
 				{/if}
 			{:else}
@@ -1017,6 +1056,9 @@
 		color: var(--abt-muted);
 		line-height: 1.45;
 	}
+	.abt-tab-overview-note[data-lead] {
+		margin: 0 0 6px;
+	}
 
 	.abt-tab-overview-legend {
 		display: flex;
@@ -1105,5 +1147,22 @@
 	.abt-tab-overview-node[data-next] {
 		border-color: var(--abt-accent);
 		background: var(--abt-accent);
+	}
+	/* Behind today: paid ones filled in, missed ones in the warning colour. */
+	.abt-tab-overview-node[data-status="paid"] {
+		border-color: var(--abt-ink-5);
+		background: var(--abt-ink-5);
+	}
+	.abt-tab-overview-node[data-status="missed"] {
+		border-color: var(--color-warningText);
+		background: var(--color-warningText);
+	}
+	/* Rows behind today are muted in colour, not opacity, so the dot stays solid over the rail. */
+	.abt-tab-overview-past {
+		color: var(--abt-muted);
+	}
+	.abt-tab-overview-timeline :global(.meta) {
+		color: var(--color-warningText);
+		opacity: 1;
 	}
 </style>

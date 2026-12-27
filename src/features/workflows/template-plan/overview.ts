@@ -19,6 +19,8 @@ type Cells = Map<string, number>;
 const TREND_MONTHS = 6;
 const SCHEDULE_DAYS = 30;
 const MAX_SCHEDULES = 12;
+/** Rows before today, so a busy or overdue month leaves room for what's next. */
+const MAX_PAST = 5;
 
 export const monthCellNames = (cats: Category[], tracking = false): string[] => [
 	"to-budget",
@@ -223,22 +225,64 @@ export function nextMonthGoalNeed(d: CoverageInputs): number | null {
 		: d.nextMonthBudgeted + d.nextMonthGoalTotal || typicalMonth(d.trend);
 }
 
-export function upcomingSchedules(schedules: Schedule[], today = new Date()): OverviewSchedule[] {
+/** A transaction Actual posted for, or linked to, a schedule. */
+export interface SchedulePayment {
+	id: string;
+	date: string;
+	amount: number;
+	schedule: string;
+	scheduleName: string | null;
+}
+
+/**
+ * The latest few of this month's paid and all missed schedules, then the next 30 days', so the
+ * timeline shows where today falls. `overdue` lists every missed one, shown or not.
+ */
+export function scheduleTimeline(
+	schedules: Schedule[],
+	payments: SchedulePayment[],
+	today = new Date(),
+): { rows: OverviewSchedule[]; overdue: OverviewSchedule[] } {
 	const from = isoDate(today);
 	const until = isoDate(
 		new Date(today.getFullYear(), today.getMonth(), today.getDate() + SCHEDULE_DAYS),
 	);
-	return schedules
+	const entry = (s: Schedule, status: "missed" | "due"): OverviewSchedule => ({
+		id: s.id,
+		name: s.name ?? "Unnamed",
+		date: s.next_date!,
+		status,
+		amount: scheduleAmount(s._amount),
+		label: scheduleAmountText(s._amount, s._amountOp, { sign: true, unsigned: true }),
+	});
+	const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
+	const paid = payments
+		.filter((p) => p.date <= from)
+		.map((p): OverviewSchedule => ({
+			id: `paid-${p.id}`,
+			name: p.scheduleName ?? "Unnamed",
+			date: p.date,
+			status: "paid",
+			amount: p.amount,
+			label: scheduleAmountText(p.amount, "is", { sign: true, unsigned: true }),
+		}))
+		.sort(byDate);
+	// Actual counts a payment from 2 days before the due date as paying it, and advances next_date later.
+	const isPaid = (s: Schedule) => {
+		const [y, m, d] = s.next_date!.split("-").map(Number);
+		const start = isoDate(new Date(y, m - 1, d - 2));
+		return payments.some((p) => p.schedule === s.id && p.date >= start);
+	};
+	const missed = schedules
+		.filter((s) => s.next_date && s.next_date < from && !isPaid(s))
+		.map((s) => entry(s, "missed"))
+		.sort(byDate);
+	const due = schedules
 		.filter((s) => s.next_date && s.next_date >= from && s.next_date <= until)
-		.sort((a, b) => (a.next_date ?? "").localeCompare(b.next_date ?? ""))
-		.slice(0, MAX_SCHEDULES)
-		.map((s) => ({
-			id: s.id,
-			name: s.name ?? "Unnamed",
-			nextDate: s.next_date!,
-			amount: scheduleAmount(s._amount),
-			label: scheduleAmountText(s._amount, s._amountOp, { sign: true, unsigned: true }),
-		}));
+		.map((s) => entry(s, "due"))
+		.sort(byDate);
+	const past = [...paid, ...missed].sort(byDate).slice(-MAX_PAST);
+	return { rows: [...past, ...due].slice(0, MAX_SCHEDULES), overdue: missed };
 }
 
 /** One entry per month in `months`, read from the matching cells. */

@@ -44,7 +44,9 @@ export interface LongGoalRow {
 export interface OverviewSchedule {
 	id: string;
 	name: string;
-	nextDate: string;
+	/** When it was paid, for a paid one; its due date otherwise. */
+	date: string;
+	status: "paid" | "missed" | "due";
 	/** Negative for money going out (the midpoint of a range); null when the schedule has no amount. */
 	amount: number | null;
 	/** The amount as shown: "~$50" for about, "$40–$60" for a range, a plus for income. */
@@ -76,7 +78,10 @@ export interface OverviewData {
 	longGoals: LongGoalRow[];
 	fullyFundedGoalCount: number;
 	totalGoalCount: number;
-	upcomingSchedules: OverviewSchedule[];
+	/** This month's latest paid and missed schedules, then the next 30 days'. */
+	scheduleTimeline: OverviewSchedule[];
+	/** Every missed schedule, including ones the timeline leaves out. */
+	overdueSchedules: OverviewSchedule[];
 	// Trend & next-month
 	trend: MonthTrend[];
 	nextMonthKey: string;
