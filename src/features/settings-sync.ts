@@ -245,14 +245,15 @@ export function startSettingsSync(settings: Setting[]): () => void {
 
 	// Writes before the budget's settings are read (a feature starting up) would overwrite them.
 	let pulled = false;
-	// Changed while a pull ran, so newer than what it read: it keeps them and saves them after.
+	// Changed while a re-pull ran, so newer than what it read: it keeps them and saves them after.
+	// Not during the first, where writes are features starting up, not the user.
 	const changedDuringPull = new Set<string>();
 
 	onSetValue((key, value) => {
 		if (applying || paused || !isBudgetLoaded()) {
 			return;
 		}
-		if (pulling && synced.has(key)) {
+		if (pulling && pulled && synced.has(key)) {
 			changedDuringPull.add(key);
 		}
 		if (!pulled) {

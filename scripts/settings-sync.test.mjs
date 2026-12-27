@@ -15,6 +15,8 @@ async function setup(initial, budgets, userId = null, onStart = async () => {}) 
 	let loaded = true;
 	let watcher;
 	let onSet;
+	// Runs as a pull reads the budget's preferences, for writes that land mid-pull.
+	const hooks = { onRead: async () => {} };
 	const context = createContext({
 		console,
 		setTimeout,
@@ -37,6 +39,7 @@ async function setup(initial, budgets, userId = null, onStart = async () => {}) 
 				return { userId };
 			}
 			if (method === "preferences/get") {
+				await hooks.onRead();
 				return budgets[current];
 			}
 			if (method === "preferences/save") {
@@ -95,6 +98,12 @@ async function setup(initial, budgets, userId = null, onStart = async () => {}) 
 		saves,
 		applied,
 		stop,
+		hooks,
+		setValue: exports.setValue,
+		async focus() {
+			listeners.get("focus")?.();
+			await settle();
+		},
 		async switchTo(id) {
 			loaded = false;
 			watcher();
@@ -185,6 +194,18 @@ test("a synced key a custom setting reads reapplies that setting instead of aski
 	);
 	assert.equal(JSON.stringify(fixture.stored.get("user-themes")), '{"user:1":{"name":"Mine"}}');
 	assert.ok(fixture.applied.some(([key, value]) => key === "theme" && value === "light"));
+});
+
+test("a setting the user changes while a later pull runs is kept and saved", async () => {
+	const fixture = await setup({}, { a: { "abt:me:density": '"compact"' } }, "me");
+	fixture.hooks.onRead = () => fixture.setValue("density", "comfortable");
+	await fixture.focus();
+	assert.equal(fixture.stored.get("density"), "comfortable");
+	assert.equal(
+		fixture.saves.some(({ id, value }) => id === "abt:me:density" && value === '"comfortable"'),
+		true,
+	);
+	fixture.stop();
 });
 
 test("a feature's write before the first pull doesn't overwrite the user's synced value", async () => {
