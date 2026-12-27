@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { CELL } from "@lib/actual-dom";
+	import { fmtMoney } from "@lib/format/currency";
 	import { templatePlanState } from "@features/workflows/template-plan/state.svelte";
 	import ActionCard from "./ActionCard.svelte";
 	import Breakdown from "./Breakdown.svelte";
@@ -31,15 +32,23 @@
 		// What the figure means, for anyone new to envelope budgeting. On Actual's card itself,
 		// since its ::after reads the attribute from there.
 		const lead = card.lastElementChild;
-		lead?.setAttribute(
-			"data-abt-to-budget-note",
-			totals.toBudget > 0
+		const { toBudget, nextMonth } = totals;
+		// A pseudo-element's text can't be blurred, so privacy mode leaves the amount out.
+		const note = () =>
+			toBudget > 0
 				? "Ready to give a job"
-				: totals.toBudget < 0
+				: toBudget < 0
 					? "Over-assigned"
-					: "Every dollar has a job",
-		);
+					: nextMonth > 0
+						? document.body.classList.contains("abt-privacy-enabled")
+							? "Some held for next month"
+							: `${fmtMoney(nextMonth)} held for next month`
+						: "Every dollar has a job";
+		const update = () => lead?.setAttribute("data-abt-to-budget-note", note());
+		update();
+		document.addEventListener("abt:api:privacy", update);
 		return () => {
+			document.removeEventListener("abt:api:privacy", update);
 			card.removeAttribute("data-abt-to-budget-negative");
 			card.removeAttribute("data-abt-to-budget-known");
 			lead?.removeAttribute("data-abt-to-budget-note");
