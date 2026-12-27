@@ -17,8 +17,9 @@
 			center / contain no-repeat;
 	}
 
+	/* Not currentColor: the svg's own colour is transparent above. */
 	[data-abt-settings-advanced][aria-current="page"] svg {
-		background-color: currentColor;
+		background-color: var(--color-settingsNavItemTextSelected);
 	}
 
 	/* /settings -- ABT's tab, styled as Actual's own nav links */
