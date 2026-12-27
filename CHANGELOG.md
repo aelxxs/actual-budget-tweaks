@@ -1,6 +1,53 @@
 # Changelog
 
 
+## v0.1.114
+
+[compare changes](https://github.com/aelxxs/actual-budget-tweaks/compare/v0.1.113...v0.1.114)
+
+### 🚀 Enhancements
+
+- Build a live demo of Actual with ABT preinstalled ([a84be6c](https://github.com/aelxxs/actual-budget-tweaks/commit/a84be6c))
+- Dashboard tabs list report dashboards as tabs and reopen the last one viewed ([334b6c5](https://github.com/aelxxs/actual-budget-tweaks/commit/334b6c5))
+- Coming up shows this month's paid and overdue schedules ([5152e1d](https://github.com/aelxxs/actual-budget-tweaks/commit/5152e1d))
+- Rich formula cards with a builder (experimental) ([c2c2f81](https://github.com/aelxxs/actual-budget-tweaks/commit/c2c2f81))
+- The graph view has a dot grid that pans and zooms with it ([a3879db](https://github.com/aelxxs/actual-budget-tweaks/commit/a3879db))
+- Loan payoff can accrue interest daily over a 360-day year ([16e97b7](https://github.com/aelxxs/actual-budget-tweaks/commit/16e97b7))
+- Add payees from the Payees page, one per line ([8acbbbb](https://github.com/aelxxs/actual-budget-tweaks/commit/8acbbbb))
+
+### 🩹 Fixes
+
+- The side panel no longer looks pink on light themes in Chrome 158 ([5d88217](https://github.com/aelxxs/actual-budget-tweaks/commit/5d88217))
+- Normalize token checker paths on Windows ([#85](https://github.com/aelxxs/actual-budget-tweaks/pull/85))
+- Use local dates for Graph View filters ([#86](https://github.com/aelxxs/actual-budget-tweaks/pull/86))
+- Show correct amounts in monthly budget moves ([#84](https://github.com/aelxxs/actual-budget-tweaks/pull/84))
+- Create the budget through edge's new budget dialog in the smoke test ([a46e049](https://github.com/aelxxs/actual-budget-tweaks/commit/a46e049))
+- Handle bad requests and dropped connections in the sidecar ([cf79ef9](https://github.com/aelxxs/actual-budget-tweaks/commit/cf79ef9))
+- Settings sync doesn't reload a fresh browser, and date prefs no longer set state mid-render ([34af264](https://github.com/aelxxs/actual-budget-tweaks/commit/34af264))
+- Deploy the demo to Cloudflare Workers with wrangler and SPA routing ([3b1df18](https://github.com/aelxxs/actual-budget-tweaks/commit/3b1df18))
+- The demo covers its first-visit setup with a loading screen instead of flashing dark ([dc20877](https://github.com/aelxxs/actual-budget-tweaks/commit/dc20877))
+- Budget cards no longer slide when the first side panel opens ([0cdf35b](https://github.com/aelxxs/actual-budget-tweaks/commit/0cdf35b))
+- A setting changed while ABT reads the budget's settings is kept instead of reverted ([2c5ce1d](https://github.com/aelxxs/actual-budget-tweaks/commit/2c5ce1d))
+- The selected Advanced settings tab keeps its icon ([92c361e](https://github.com/aelxxs/actual-budget-tweaks/commit/92c361e))
+- The To Budget card says how much is held for next month ([32e7947](https://github.com/aelxxs/actual-budget-tweaks/commit/32e7947))
+- Settings sync ignores features' startup writes during the first pull ([4e86eb8](https://github.com/aelxxs/actual-budget-tweaks/commit/4e86eb8))
+
+### 🏡 Chore
+
+- Update Firefox auto-update manifest for v0.1.113 ([2d49b01](https://github.com/aelxxs/actual-budget-tweaks/commit/2d49b01))
+- Redeploy the demo to Cloudflare after each release ([38e134d](https://github.com/aelxxs/actual-budget-tweaks/commit/38e134d))
+- Link the live demo from the website and README ([92400fd](https://github.com/aelxxs/actual-budget-tweaks/commit/92400fd))
+- Serve the demo at demo.abt.alexis.lol ([64d948e](https://github.com/aelxxs/actual-budget-tweaks/commit/64d948e))
+
+### 🎨 Styles
+
+- Centre the demo pill in Actual's top bar ([a3e74fc](https://github.com/aelxxs/actual-budget-tweaks/commit/a3e74fc))
+
+### ❤️ Contributors
+
+- Alexis Vielma <alexis.vielma.us@gmail.com>
+- Fatih HAN ([@hfatih](https://github.com/hfatih))
+
 ## v0.1.113
 
 [compare changes](https://github.com/aelxxs/actual-budget-tweaks/compare/v0.1.112...v0.1.113)
