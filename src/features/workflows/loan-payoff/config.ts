@@ -6,7 +6,7 @@
 export interface LoanConfig {
 	/** Annual rate as a fraction: 0.0514 for 5.14%. */
 	rate?: number;
-	daycount?: "act365" | "monthly";
+	daycount?: "act365" | "act360" | "monthly";
 	interestDay?: number;
 	/** In the currency's main unit (1860.5), not cents. */
 	payment?: number;
@@ -39,7 +39,9 @@ export function toConfig(raw: unknown): LoanConfig | null {
 	const config: LoanConfig = {
 		rate: number(stored.rate, 0, 10),
 		daycount:
-			stored.daycount === "act365" || stored.daycount === "monthly" ? stored.daycount : undefined,
+			stored.daycount === "act365" || stored.daycount === "act360" || stored.daycount === "monthly"
+				? stored.daycount
+				: undefined,
 		interestDay: day(stored.interestDay),
 		payment: number(stored.payment, 0, Number.MAX_SAFE_INTEGER),
 		paymentDay: day(stored.paymentDay),

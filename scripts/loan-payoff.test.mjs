@@ -292,3 +292,18 @@ test("carries daily interest built up since the last posting into the plan", () 
 		payoff(3650000, monthlyPlan, "2026-11-24"),
 	);
 });
+
+test("actual/360 divides the yearly rate by 360 days", () => {
+	// $36,000 owed at 5% over a 360-day year: $5 a day, 30 days to December's charge.
+	const terms = { rate: 0.05, dayCount: "act360", interestDay: 20 };
+	const rows = [{ date: "2026-11-20", amount: -15000, interest: true }];
+	assert.deepEqual(expectedInterest(-3600000, rows, terms, "2026-12-21"), {
+		date: "2026-12-20",
+		amount: 15000,
+		estimated: false,
+	});
+	const by365 = payoff(1000000, { ...daily, dayCount: "act365" }, "2026-01-15");
+	const by360 = payoff(1000000, { ...daily, dayCount: "act360" }, "2026-01-15");
+	assert.ok(by360.interest > by365.interest);
+	assert.equal(toConfig({ daycount: "act360" }).daycount, "act360");
+});

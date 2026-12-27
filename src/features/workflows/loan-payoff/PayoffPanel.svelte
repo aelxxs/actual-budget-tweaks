@@ -381,9 +381,15 @@
 		<div class="abt-seg abt-seg--sm" role="group" aria-labelledby="lp-accrues">
 			<button
 				type="button"
-				title="Charged on each day's balance, as credit cards and lines of credit do"
+				title="Charged on each day's balance over a 365-day year, as credit cards and lines of credit do"
 				aria-pressed={dayCount === "act365"}
-				onclick={() => (dayCount = "act365")}>Daily</button
+				onclick={() => (dayCount = "act365")}>Daily (365)</button
+			>
+			<button
+				type="button"
+				title="Charged on each day's balance over a 360-day year, as many European and commercial loans do"
+				aria-pressed={dayCount === "act360"}
+				onclick={() => (dayCount = "act360")}>Daily (360)</button
 			>
 			<button
 				type="button"
@@ -725,7 +731,11 @@
 				onclick={() => (settingsOpen ? cancel() : (settingsOpen = true))}
 			>
 				<span>
-					{percent(terms.rate)} · {terms.dayCount === "act365" ? "daily" : "monthly"} ·
+					{percent(terms.rate)} · {terms.dayCount === "act365"
+						? "daily"
+						: terms.dayCount === "act360"
+							? "daily over 360 days"
+							: "monthly"} ·
 					<span class="abt-privacy-number">{fmtMoney(terms.payment)}</span>
 					on the {ordinal(terms.paymentDay)}
 				</span>

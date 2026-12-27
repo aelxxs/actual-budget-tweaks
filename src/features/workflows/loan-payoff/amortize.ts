@@ -4,10 +4,16 @@
  */
 
 /**
- * How interest builds up: every day on that day's balance (actual/365), as credit cards and lines
- * of credit do, or a twelfth of the rate once a month, as mortgages and instalment loans do.
+ * How interest builds up: every day on that day's balance over a 365- or 360-day year (actual/365,
+ * actual/360), as credit cards and many European and commercial loans do, or a twelfth of the rate
+ * once a month, as mortgages and instalment loans do.
  */
-export type DayCount = "act365" | "monthly";
+export type DayCount = "act365" | "act360" | "monthly";
+
+/** The days in a year of daily interest, or null when it's charged monthly. */
+function yearDays(dayCount: DayCount): number | null {
+	return dayCount === "act365" ? 365 : dayCount === "act360" ? 360 : null;
+}
 
 export interface LoanTerms {
 	/** Annual rate as a fraction: 0.0514 for 5.14%. */
@@ -87,7 +93,8 @@ export function payoff(
 	let [year, month, day] = parseDate(start);
 	let balance = principal;
 	// Daily interest not yet posted; fractions of a cent carry until the posting.
-	let accrued = terms.dayCount === "act365" ? Math.max(0, terms.accrued ?? 0) : 0;
+	const days = yearDays(terms.dayCount);
+	let accrued = days ? Math.max(0, terms.accrued ?? 0) : 0;
 	let interest = 0;
 	let payments = 0;
 	let yearAgo = Infinity;
@@ -105,11 +112,11 @@ export function payoff(
 		}
 		const last = daysInMonth(year, month);
 
-		if (terms.dayCount === "act365") {
-			accrued += (balance * rate) / 365;
+		if (days) {
+			accrued += (balance * rate) / days;
 		}
 		if (day === Math.min(terms.interestDay, last)) {
-			const posted = Math.round(terms.dayCount === "act365" ? accrued : (balance * rate) / 12);
+			const posted = Math.round(days ? accrued : (balance * rate) / 12);
 			accrued = 0;
 			balance += posted;
 			interest += posted;
@@ -363,10 +370,11 @@ export function expectedInterest(
 ): ExpectedInterest | null {
 	const { from, due, now, owed } = interestWindow(balance, rows, terms, today);
 	const rate = Math.max(0, terms.rate);
+	const days = yearDays(terms.dayCount);
 	let amount = 0;
-	if (terms.dayCount === "act365") {
+	if (days) {
 		for (let day = from; day < due; day++) {
-			amount += (owed(day) * rate) / 365;
+			amount += (owed(day) * rate) / days;
 		}
 	} else {
 		amount = (owed(due - 1) * rate) / 12;
@@ -386,14 +394,15 @@ export function accruedInterest(
 	terms: InterestTerms,
 	today: string,
 ): number {
-	if (terms.dayCount !== "act365") {
+	const days = yearDays(terms.dayCount);
+	if (!days) {
 		return 0;
 	}
 	const { from, now, owed } = interestWindow(balance, rows, terms, today);
 	const rate = Math.max(0, terms.rate);
 	let amount = 0;
 	for (let day = from; day < now; day++) {
-		amount += (owed(day) * rate) / 365;
+		amount += (owed(day) * rate) / days;
 	}
 	return amount;
 }
