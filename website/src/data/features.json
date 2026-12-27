@@ -602,6 +602,18 @@
 				"group": null,
 				"writes": null,
 				"experimental": false
+			},
+			{
+				"key": "add-payees",
+				"type": "checkbox",
+				"defaultValue": false,
+				"platform": "desktop",
+				"label": "Add payees",
+				"description": "A button on the Payees page adds new payees, one per line.",
+				"icon": "plus",
+				"group": null,
+				"writes": "Creates the payees you type when you click Add.",
+				"experimental": false
 			}
 		]
 	},
