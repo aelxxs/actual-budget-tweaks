@@ -55,6 +55,7 @@ import { hideHeaderTotals } from "./workflows/budget-summary-row/header-totals";
 import { budgetViewOptions } from "./workflows/budget-view-options";
 import { categoryTemplateInsights } from "./workflows/category-template-insights";
 import { incomeBreakdown } from "./workflows/income-breakdown";
+import { richFormulaCards } from "./workflows/rich-formula-cards";
 import { keyboardShortcuts } from "./workflows/keyboard-shortcuts";
 import { loanPayoff } from "./workflows/loan-payoff";
 import { modernReconcile } from "./workflows/reconcile";
@@ -106,6 +107,7 @@ export const scriptSections: SettingsSection[] = [
 					syncRecap,
 					transactionInspector,
 					incomeBreakdown,
+					richFormulaCards,
 					graphView,
 					loanPayoff,
 				],

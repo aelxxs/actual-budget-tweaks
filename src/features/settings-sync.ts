@@ -68,6 +68,8 @@ const BUDGET_SCOPED: BudgetScoped[] = [
 	perBudgetKey("loan-payoff-plans"),
 	// The order of the report dashboards, which are the budget's.
 	perBudgetKey("dashboard-order"),
+	// Formula cards' Builder forms, which belong with the budget's cards.
+	perBudgetKey("formula-builder"),
 	{
 		// One map here for every budget; each budget keeps only its own icon, null once removed.
 		remote: "budget-icon",

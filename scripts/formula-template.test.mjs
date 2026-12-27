@@ -1,0 +1,222 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
+import { test } from "node:test";
+import { SourceTextModule } from "node:vm";
+
+const source = await readFile(
+	new URL("../src/features/workflows/rich-formula-cards/template.ts", import.meta.url),
+	"utf8",
+);
+const module = new SourceTextModule(stripTypeScriptTypes(source));
+await module.link(() => {
+	throw new Error("template.ts should have no imports");
+});
+await module.evaluate();
+const { compileTemplate, decompileFormula } = module.namespace;
+
+const compile = (template) => compileTemplate(template).formula;
+
+test("lines and formulas join into one text formula", () => {
+	assert.equal(
+		compile('value: {QUERY("spend")}\nnote: all of last month'),
+		'="value: " & QUERY("spend") & CHAR(10) & "note: all of last month"',
+	);
+	assert.equal(compile(""), '=""');
+	assert.equal(compile('badge: say "hi"'), '="badge: say ""hi"""');
+});
+
+test("formats wrap the formula", () => {
+	assert.equal(compile('{QUERY("a") | money}'), '=FORMATCURRENCY(QUERY("a"))');
+	assert.equal(compile("{1 | number}"), "=FORMATNUMBER(1)");
+	assert.equal(compile("{1 | number 2}"), "=FORMATNUMBER(1, 2)");
+	assert.equal(compile("{0.5 | percent} saved"), '=FIXED((0.5) * 100, 0) & "%" & " saved"');
+	assert.equal(compile("{0.5|percent 1}"), '=FIXED((0.5) * 100, 1) & "%"');
+});
+
+test("a comparison keeps its brackets", () => {
+	assert.equal(compile('{IF(A > 1, "x", "y")}'), '=IF(A > 1, "x", "y")');
+	assert.equal(compile("{1 > 2}"), "=(1 > 2)");
+});
+
+test("broken templates say why", () => {
+	assert.match(compileTemplate("value: {1").error, /never closed/);
+	assert.match(compileTemplate("value: 1}").error, /no \{/);
+	assert.match(compileTemplate("value: {}").error, /empty/);
+	assert.match(compileTemplate("value: {1 | dollars}").error, /Unknown format/);
+	assert.equal(compileTemplate('value: {"}"}').error, null);
+});
+
+test("templates survive a round trip", () => {
+	for (const template of [
+		'icon: receipt\nvalue: {QUERY("spend") | money}\nbadge: {QUERY("spend") / QUERY("last") | percent} of last month\nnote: **{QUERY("last") | money}** all of last month',
+		"value: {1 | number 2}\nbar: {0.4} | Day {DAY(TODAY())} | 31",
+		"value: {1 > 2}",
+		'value: {"{"} braces {"}"}',
+		"meter: {0.09} 0.1 0.3",
+		'note: say "hi"',
+	]) {
+		assert.equal(decompileFormula(compile(template)), template);
+	}
+});
+
+test("hand-written formulas read as templates", () => {
+	assert.equal(
+		decompileFormula(
+			'="value: " & TEXT(ABS(QUERY("cards")), "0.00") & CHAR(10) & "badge: Excellent"',
+		),
+		'value: {TEXT(ABS(QUERY("cards")), "0.00")}\nbadge: Excellent',
+	);
+	assert.equal(decompileFormula("=SUM(1, 2)"), "{SUM(1, 2)}");
+	assert.equal(decompileFormula("plain text"), null);
+});
+
+const builderSource = await readFile(
+	new URL("../src/features/workflows/rich-formula-cards/builder.ts", import.meta.url),
+	"utf8",
+);
+const builder = new SourceTextModule(stripTypeScriptTypes(builderSource));
+await builder.link(() => {
+	throw new Error("builder.ts should have no imports");
+});
+await builder.evaluate();
+const { readModel, writeModel, emptyModel } = builder.namespace;
+
+test("the builder reads and writes every part", () => {
+	for (const template of [
+		'icon: receipt\nvalue: good {QUERY("spend") | money} | / day\nbadge: warn {0.536 | percent} of last month\nnote: {QUERY("last") | money} all of last month',
+		"note: **Bold** words",
+		'value: {1 | number 2}\nbar: {QUERY("a") / 2} | Day {DAY(TODAY())} | $250k@0.25 | 31',
+		'value: hello {1}\nmeter: {QUERY("u")} 0.1 0.3',
+		"value: {0.5 | percent 1}\nmeter: 0.25 0.3",
+		"meter: 0.25 0.3 0.3",
+		"dots: good 3 {DAY(TODAY())}",
+		'split: Needs {QUERY("needs") | money} | Wants {QUERY("wants") | money}',
+		"bar: 0.5 | 31",
+	]) {
+		assert.equal(writeModel(readModel(template)), template);
+	}
+});
+
+test("the builder reads value slots", () => {
+	const model = readModel('value: {QUERY("a") | number 2}\nbar: 0.13 Day 4 | 31');
+	assert.deepEqual(model.value.slot, { expr: 'QUERY("a")', format: "number", digits: "2" });
+	assert.deepEqual(model.parts[0], {
+		kind: "bar",
+		tone: "",
+		fill: "0.13",
+		from: "",
+		to: "",
+		start: "Day 4",
+		end: "31",
+		ticks: [],
+	});
+	assert.deepEqual(readModel("value: +{1 | money}").value.slot, {
+		expr: "+{1 | money}",
+		format: "text",
+		digits: "",
+	});
+});
+
+test("a bolded leading formula in a note reads as the note's amount", () => {
+	assert.deepEqual(readModel('note: **{QUERY("a") | money}** saved').notes[0], {
+		slot: { expr: 'QUERY("a")', format: "money", digits: "" },
+		text: "saved",
+	});
+	assert.equal(readModel("note: **{1}** and **{2}**").notes[0].text, "**{1}** and **{2}**");
+});
+
+test("templates the builder can't hold read as null", () => {
+	assert.equal(readModel("hello"), null);
+	assert.equal(readModel("bar: 0.5 | a | b | c"), null);
+	assert.equal(readModel("meter: nope 0.1"), null);
+	assert.equal(readModel("split: only {1}"), null);
+});
+
+test("an empty form writes nothing and unfinished parts leave their line out", () => {
+	assert.equal(writeModel(emptyModel()), "");
+	const model = emptyModel();
+	model.value.slot.expr = "1";
+	model.parts.push({
+		kind: "meter",
+		measure: "0.2",
+		from: "",
+		to: "",
+		better: "higher",
+		warn: "",
+		bad: "",
+	});
+	assert.equal(writeModel(model), "value: {1}");
+});
+
+test("named values stand in for their formulas, using the ones above them", () => {
+	const model = emptyModel();
+	model.values = [
+		{ name: "saved", expr: 'QUERY("income") - QUERY("spend")' },
+		{ name: "rate", expr: 'saved / QUERY("income")' },
+	];
+	model.value.slot = { expr: "rate", format: "percent", digits: "1" };
+	model.notes.push({ slot: { expr: "saved", format: "money", digits: "" }, text: "saved" });
+	assert.equal(
+		writeModel(model),
+		'value: {((QUERY("income") - QUERY("spend")) / QUERY("income")) | percent 1}\n' +
+			'note: {(QUERY("income") - QUERY("spend")) | money} saved',
+	);
+	// Not inside strings, and not a function of the same name.
+	model.values = [{ name: "a", expr: "2" }];
+	model.value.slot = { expr: 'a + "a" + a(1)', format: "", digits: "" };
+	model.notes = [];
+	assert.equal(writeModel(model), 'value: {(2) + "a" + a(1)}');
+});
+
+test("ranges and thresholds in the card's units become fractions", () => {
+	const model = emptyModel();
+	model.parts.push({
+		kind: "meter",
+		measure: "rate",
+		from: "0%",
+		to: "100%",
+		better: "higher",
+		warn: "20%",
+		bad: "10%",
+	});
+	model.parts.push({
+		kind: "bar",
+		tone: "",
+		fill: 'QUERY("spend")',
+		from: "",
+		to: "1,500",
+		start: "",
+		end: "",
+		ticks: [{ text: "Half", at: "750" }],
+	});
+	model.values = [{ name: "rate", expr: "0.3" }];
+	assert.equal(
+		writeModel(model),
+		'meter: {(0.3)} 0.2 0.1\nbar: {(QUERY("spend")) / 1500} | Half@0.5',
+	);
+});
+
+test("a badge that follows the meter picks its text by the same thresholds", () => {
+	const model = emptyModel();
+	model.parts.push({
+		kind: "meter",
+		measure: "x",
+		from: "",
+		to: "",
+		better: "higher",
+		warn: "20%",
+		bad: "10%",
+	});
+	model.badge = { mode: "meter", good: "On target", warn: "Close", bad: "Behind" };
+	assert.equal(
+		writeModel(model).split("\n")[0],
+		'badge: {IF((x) < 0.1, "bad Behind", IF((x) < 0.2, "warn Close", "good On target"))}',
+	);
+	model.parts[0].better = "lower";
+	model.parts[0].bad = "";
+	assert.equal(
+		writeModel(model),
+		'badge: {IF((x) >= 0.2, "warn Close", "good On target")}\nmeter: {x} 0.2 1',
+	);
+});

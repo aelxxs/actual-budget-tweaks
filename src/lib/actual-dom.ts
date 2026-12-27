@@ -156,6 +156,16 @@ export const SETTINGS = byTestId("settings");
 export const SCHEDULE_EDITOR = byTestId("schedule-edit-modal");
 export const AMOUNT_INPUT = byTestId("amount-input");
 export const BANK_SYNC_PROVIDER = '[data-testid^="bank-sync-provider-"]';
+/** CodeMirror's editor, which Actual uses for formulas; the formula card's own has line numbers. */
+export const CODE_EDITOR = ".cm-editor";
+export const CODE_EDITOR_CONTENT = ".cm-content";
+export const CODE_EDITOR_GUTTERS = ".cm-gutters";
+/** The formula card page's "Show title" switch. */
+export const FORMULA_SHOW_TITLE = "#formula-show-title";
+/** The button that opens a month range picker, as on a formula card's queries. */
+export const DATE_RANGE_TRIGGER = byTestId("date-range-picker-trigger");
+/** The pencil beside an editable page title, such as a single report's name. */
+export const TITLE_EDIT_BUTTON = "button.hover-visible";
 
 // ── Mobile ──────────────────────────────────────────────────────────────
 

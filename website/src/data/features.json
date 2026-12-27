@@ -76,6 +76,18 @@
 				"experimental": false
 			},
 			{
+				"key": "rich-formula-cards",
+				"type": "checkbox",
+				"defaultValue": false,
+				"platform": "desktop",
+				"label": "Rich formula cards",
+				"description": "Build formula cards from fields, laid out with a badge, bars and meters.",
+				"icon": "calculator",
+				"group": null,
+				"writes": null,
+				"experimental": true
+			},
+			{
 				"key": "graph-view",
 				"type": "checkbox",
 				"defaultValue": false,
