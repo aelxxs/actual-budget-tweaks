@@ -317,8 +317,17 @@
 
 /* ── Controls ───────────────────────────────────────────────────────────── */
 
+/*
+ * Actual's own buttons join these primitives through attributes, since React owns their class:
+ * data-abt-btn for .abt-btn, data-abt-tone="accent" for .abt-tone-accent, and
+ * data-abt-controls-quiet for .abt-controls-quiet. The attribute is doubled to outrank the
+ * button's own single-class styles. Anything else that targets these classes (the palette's
+ * light-theme controls) lists the attribute beside them.
+ */
+
 /* Tones only set these variables, so every control picks them up the same way. */
-.abt-tone-accent {
+.abt-tone-accent,
+[data-abt-tone="accent"] {
 	--abt-btn-bg: color-mix(in srgb, var(--abt-accent) 30%, transparent);
 	--abt-btn-bg-hover: color-mix(in srgb, var(--abt-accent) 40%, transparent);
 	--abt-btn-line: color-mix(in srgb, var(--abt-accent) 35%, transparent);
@@ -336,19 +345,22 @@
  * Quieter fills for controls in page chrome (the month header, the side panel), so they
  * don't compete with the content beside them.
  */
-.abt-controls-quiet {
+.abt-controls-quiet,
+[data-abt-controls-quiet] {
 	--abt-fill: var(--abt-ink-2);
 	--abt-fill-hover: var(--abt-ink-3);
 	--abt-line: var(--abt-ink-2);
 }
 
-.abt-controls-quiet .abt-tone-accent {
+:is(.abt-controls-quiet, [data-abt-controls-quiet])
+	:is(.abt-tone-accent, [data-abt-tone="accent"]) {
 	--abt-btn-bg: color-mix(in srgb, var(--abt-accent) 20%, transparent);
 	--abt-btn-bg-hover: color-mix(in srgb, var(--abt-accent) 30%, transparent);
 	--abt-btn-line: color-mix(in srgb, var(--abt-accent) 22%, transparent);
 }
 
-.abt-btn {
+.abt-btn,
+button[data-abt-btn][data-abt-btn] {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -365,21 +377,25 @@
 	font-weight: 500;
 	white-space: nowrap;
 	cursor: pointer;
+	box-shadow: none;
 	transition:
 		background 0.1s,
 		color 0.1s;
 }
 
-.abt-btn:hover:not(:disabled) {
+.abt-btn:hover:not(:disabled),
+button[data-abt-btn][data-abt-btn]:hover:not(:disabled) {
 	background: var(--abt-btn-bg-hover, var(--abt-fill-hover));
 }
 
-.abt-btn:focus-visible {
+.abt-btn:focus-visible,
+button[data-abt-btn][data-abt-btn]:focus-visible {
 	outline: 2px solid color-mix(in srgb, var(--abt-accent) 55%, transparent);
 	outline-offset: 1px;
 }
 
-.abt-btn:disabled {
+.abt-btn:disabled,
+button[data-abt-btn][data-abt-btn]:disabled {
 	cursor: default;
 	opacity: 0.4;
 }

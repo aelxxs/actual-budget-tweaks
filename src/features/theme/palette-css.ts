@@ -404,7 +404,8 @@ const LIGHT_CSS = `
 	/* Controls raised on a solid surface. Only controls: hovers, tags and chips stay a tint, which
 	   a solid surface would hide on the near-white cards and popovers. */
 	:root,
-	.abt-controls-quiet {
+	.abt-controls-quiet,
+	[data-abt-controls-quiet] {
 		--abt-control-bg: var(--ctp-base);
 		--abt-line: var(--ctp-surface1);
 	}

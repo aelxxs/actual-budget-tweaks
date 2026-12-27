@@ -172,6 +172,18 @@
 				"experimental": false
 			},
 			{
+				"key": "dashboard-tabs",
+				"type": "checkbox",
+				"defaultValue": true,
+				"platform": "desktop",
+				"label": "Dashboard tabs",
+				"description": "Lists report dashboards as tabs, opens the one you last viewed, and keeps Add new widget for editing.",
+				"icon": "layoutDashboard",
+				"group": "Components",
+				"writes": null,
+				"experimental": false
+			},
+			{
 				"key": "budget-category-filter",
 				"type": "checkbox",
 				"defaultValue": false,

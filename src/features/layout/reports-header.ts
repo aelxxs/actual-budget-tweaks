@@ -11,7 +11,7 @@ import { REPORTS_PAGE } from "@lib/actual-dom";
 const DASHBOARD_ATTR = "data-abt-reports-dashboard";
 // Not the spending calendar, which mounts over this page as another child of it.
 const PAGE = `${REPORTS_PAGE}[${DASHBOARD_ATTR}] > div:not([data-abt-overlay-page])`;
-const HEADER = `${PAGE} > div:first-of-type`;
+export const HEADER = `${PAGE} > div:first-of-type`;
 // Actual's "Reports:" ahead of the dashboard name, its own element.
 const TITLE = `${HEADER} > div:first-of-type`;
 const LABEL = `${TITLE} > div:first-of-type`;

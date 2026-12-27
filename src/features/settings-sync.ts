@@ -66,6 +66,8 @@ const BUDGET_SCOPED: BudgetScoped[] = [
 	perBudgetKey("sync-recap-queue"),
 	// Each loan's rate and payment: about the budget's accounts, so shared the same way.
 	perBudgetKey("loan-payoff-plans"),
+	// The order of the report dashboards, which are the budget's.
+	perBudgetKey("dashboard-order"),
 	{
 		// One map here for every budget; each budget keeps only its own icon, null once removed.
 		remote: "budget-icon",

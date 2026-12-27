@@ -26,6 +26,7 @@ import { borderRadius } from "./layout/border-radius";
 import { budgetTableRowHeight } from "./layout/budget-table-row-height";
 import { insetPanels } from "./layout/inset-panels";
 import { modernHeaders } from "./layout/modern-headers";
+import { dashboardTabs } from "./layout/dashboard-tabs";
 import { resizableTransactionColumns } from "./layout/resizable-transaction-columns";
 import { mobileAccounts } from "./mobile/accounts";
 import { mobileBudgetBanners } from "./mobile/budget-banners";
@@ -124,6 +125,7 @@ export const scriptSections: SettingsSection[] = [
 				items: [
 					modernTitlebar,
 					modernHeaders,
+					dashboardTabs,
 					budgetCategoryFilter,
 					modernAccountToolbar,
 					modernToasts,
