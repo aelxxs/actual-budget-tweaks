@@ -18,5 +18,6 @@ export const backgroundPattern = defineSetting({
 		${BG_PATTERN_SELECTORS} {
 			${bgPatterns[value as string]}
 		}
+		${value === "None" ? "" : "[data-abt-graph-grid] { display: none; }"}
 	`,
 });

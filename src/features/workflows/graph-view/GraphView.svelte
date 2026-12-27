@@ -63,6 +63,7 @@
 		{ days: 0, label: "All", short: "All" },
 	];
 	const LIST_KEY = "graph-list";
+	const GRID_GAP = 20;
 	const INSPECT_KEY = "graph-inspect";
 
 	let days = $state(90);
@@ -137,6 +138,9 @@
 	let width = $state(0);
 	let height = $state(0);
 	let view = $state({ x: 0, y: 0, k: 1 });
+	// A dot grid that pans and zooms with the graph, fading out before it packs into a haze.
+	const gridGap = $derived(GRID_GAP * view.k);
+	const gridFade = $derived(Math.min(1, Math.max(0, (gridGap - 8) / 8)));
 	// Frames every node while true; panning or zooming by hand turns it off until Fit.
 	let autoFit = $state(true);
 	let maxTotal = $state(1);
@@ -1076,6 +1080,16 @@
 			onpointercancel={up}
 		>
 			<defs>
+				<pattern
+					id="gv-grid"
+					patternUnits="userSpaceOnUse"
+					x={width / 2 + view.x}
+					y={height / 2 + view.y}
+					width={gridGap}
+					height={gridGap}
+				>
+					<circle class="gv__grid-dot" cx="1" cy="1" r="1" />
+				</pattern>
 				{#each ["gv-flow-arrow", "gv-flow-arrow-lit"] as id (id)}
 					<marker
 						{id}
@@ -1092,6 +1106,16 @@
 					</marker>
 				{/each}
 			</defs>
+			{#if gridFade > 0}
+				<rect
+					class="gv__grid"
+					data-abt-graph-grid
+					{width}
+					{height}
+					fill="url(#gv-grid)"
+					opacity={gridFade}
+				/>
+			{/if}
 			<g
 				transform="translate({width / 2 + view.x} {height / 2 + view.y}) scale({view.k})"
 				style="--gv-label-scale: {Math.max(1, view.k)}"
@@ -1272,6 +1296,13 @@
 		/* Transparent so the Background Pattern setting (painted on ancestors) shows through. */
 		background: transparent;
 		color: var(--color-pageText);
+	}
+
+	.gv__grid {
+		pointer-events: none;
+	}
+	.gv__grid-dot {
+		fill: var(--abt-ink-4);
 	}
 
 	.gv__short {
