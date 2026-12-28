@@ -2,7 +2,7 @@
 	import { onDestroy } from "svelte";
 	import { readCode, writeCode } from "./code-editor";
 	import { compileTemplate, decompileFormula } from "./template";
-	import { type Model, emptyModel, readModel, writeModel } from "./builder";
+	import { type Model, emptyModel, readModel, unreadable, writeModel } from "./builder";
 	import { loadForm, saveForm } from "./forms";
 	import { formulaPage } from "./page.svelte";
 	import Builder from "./Builder.svelte";
@@ -19,14 +19,11 @@
 		onMode,
 	}: { content: HTMLElement; widgetId: string; onMode: (mode: Mode) => void } = $props();
 
-	const KEYED = /^(value|note|badge|icon|bar|meter|dots|split):/;
 	const DELAY = 250;
 	const SAVE_DELAY = 1000;
 
-	const isCard = (text: string) =>
-		!!text.trim() && text.split("\n").every((line) => !line.trim() || KEYED.test(line.trim()));
 	/** The form for a formula's text, or null when it isn't a card the Builder can hold. */
-	const formFor = (text: string) => (isCard(text) ? readModel(text) : null);
+	const formFor = (text: string) => (text.trim() ? readModel(text) : null);
 
 	// svelte-ignore state_referenced_locally
 	const initialCode = readCode(content) ?? "";
@@ -34,6 +31,8 @@
 
 	/** The Builder's form; null when the formula has parts it can't hold. */
 	let form = $state<Model | null>(formFor(initial));
+	/** What in the formula the Builder can't show, when it can't. */
+	let problem = $state(unreadable(initial) ?? "");
 	// svelte-ignore state_referenced_locally
 	let mode = $state<Mode>(form ? "builder" : "formula");
 	let error = $state<string | null>(null);
@@ -69,6 +68,7 @@
 			// The form stays as it was unless the formula changed under it.
 			if (!form || writeModel(form) !== text.trim()) {
 				form = formFor(text);
+				problem = unreadable(text) ?? "";
 				written = form ? JSON.stringify($state.snapshot(form)) : "";
 			}
 		}
@@ -124,8 +124,8 @@
 			<Builder model={form} queries={formulaPage.queries} />
 		{:else}
 			<p class="hint">
-				This formula has parts the Builder can't show. Keep editing it in Formula, or start a new
-				card here, which replaces it.
+				{problem || "This formula has parts the Builder can't show."} Keep editing it in Formula, or start
+				a new card here, which replaces it.
 			</p>
 			<button type="button" class="abt-btn abt-btn--sm" onclick={() => (form = emptyModel())}
 				>Start a new card</button

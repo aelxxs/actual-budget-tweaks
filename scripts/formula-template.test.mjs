@@ -80,7 +80,7 @@ await builder.link(() => {
 	throw new Error("builder.ts should have no imports");
 });
 await builder.evaluate();
-const { readModel, writeModel, emptyModel } = builder.namespace;
+const { readModel, writeModel, emptyModel, unreadable } = builder.namespace;
 
 test("the builder reads and writes every part", () => {
 	for (const template of [
@@ -104,6 +104,7 @@ test("the builder reads value slots", () => {
 	assert.deepEqual(model.parts[0], {
 		kind: "bar",
 		tone: "",
+		toneFormula: "",
 		fill: "0.13",
 		from: "",
 		to: "",
@@ -219,4 +220,39 @@ test("a badge that follows the meter picks its text by the same thresholds", () 
 		writeModel(model),
 		'badge: {IF((x) >= 0.2, "warn Close", "good On target")}\nmeter: {x} 0.2 1',
 	);
+});
+
+test("a color can be a formula that gives a color word", () => {
+	for (const template of [
+		'value: {IF(1 > 2, "good", "bad")} {1 | money} | saved',
+		'badge: {IF(a, "good ", "neutral ")} {0.5 | percent} of goal',
+		'bar: {IF(a, "good", "")} 0.5 | goal',
+		'dots: {IF(a, "warn", "good")} 3 31',
+	]) {
+		assert.equal(writeModel(readModel(template)), template);
+	}
+	const bar = readModel('bar: {IF(a, "good ", "")}{0.5} | goal').parts[0];
+	assert.equal(bar.tone, "formula");
+	assert.equal(bar.toneFormula, 'IF(a, "good ", "")');
+	assert.equal(bar.fill, "0.5");
+	// A leading formula without a color word is the value itself.
+	assert.equal(readModel("value: {1} {2}").value.tone, "");
+	const model = emptyModel();
+	model.values = [{ name: "met", expr: "1 > 0" }];
+	model.value = {
+		slot: { expr: "1", format: "", digits: "" },
+		tone: "formula",
+		toneFormula: 'IF(met, "good", "bad")',
+		suffix: "",
+	};
+	assert.equal(writeModel(model), 'value: {IF((1 > 0), "good", "bad")} {1}');
+});
+
+test("a card the builder can't hold says which part", () => {
+	assert.match(unreadable("{SUM(1, 2, 3)}"), /plain formula/);
+	assert.match(unreadable("value: {1}\nhello there"), /Line 2, "hello there"/);
+	assert.match(unreadable("bar: 0.5 | a | b | c"), /start and an end label/);
+	assert.match(unreadable("meter: nope 0.1"), /meter needs/);
+	assert.match(unreadable("split: only {1}"), /at least two parts/);
+	assert.equal(unreadable("value: {1}"), null);
 });

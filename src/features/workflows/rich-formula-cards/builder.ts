@@ -6,7 +6,8 @@
  * plainer form (no names, ranges of 0 to 1), or null when the form can't hold it.
  */
 
-export type Tone = "" | "good" | "warn" | "bad" | "neutral";
+/** "formula" takes the color from `toneFormula`, which gives one of the color words. */
+export type Tone = "" | "good" | "warn" | "bad" | "neutral" | "formula";
 /** "text" holds template text, braces and all; the rest wrap a single formula. */
 export type Format = "" | "money" | "number" | "percent" | "text";
 
@@ -37,6 +38,7 @@ export type Part =
 	| {
 			kind: "bar";
 			tone: Tone;
+			toneFormula: string;
 			fill: string;
 			from: string;
 			to: string;
@@ -53,11 +55,11 @@ export type Part =
 			warn: string;
 			bad: string;
 	  }
-	| { kind: "dots"; tone: Tone; filled: string; total: string }
+	| { kind: "dots"; tone: Tone; toneFormula: string; filled: string; total: string }
 	| { kind: "split"; parts: { label: string; amount: Slot }[] };
 
 export type Badge =
-	| { mode: "fixed"; text: string; tone: Tone }
+	| { mode: "fixed"; text: string; tone: Tone; toneFormula: string }
 	/** Text for each of the meter's bands; the meter picks one. */
 	| { mode: "meter"; good: string; warn: string; bad: string };
 
@@ -69,7 +71,7 @@ export interface Note {
 export interface Model {
 	values: Named[];
 	icon: string;
-	value: { slot: Slot; tone: Tone; suffix: string };
+	value: { slot: Slot; tone: Tone; toneFormula: string; suffix: string };
 	badge: Badge | null;
 	notes: Note[];
 	parts: Part[];
@@ -86,7 +88,7 @@ export function emptyModel(): Model {
 	return {
 		values: [],
 		icon: "",
-		value: { slot: emptySlot(), tone: "", suffix: "" },
+		value: { slot: emptySlot(), tone: "", toneFormula: "", suffix: "" },
 		badge: null,
 		notes: [],
 		parts: [],
@@ -95,13 +97,23 @@ export function emptyModel(): Model {
 
 export function emptyPart(kind: Part["kind"]): Part {
 	if (kind === "bar") {
-		return { kind, tone: "", fill: "", from: "", to: "", start: "", end: "", ticks: [] };
+		return {
+			kind,
+			tone: "",
+			toneFormula: "",
+			fill: "",
+			from: "",
+			to: "",
+			start: "",
+			end: "",
+			ticks: [],
+		};
 	}
 	if (kind === "meter") {
 		return { kind, measure: "", from: "0%", to: "100%", better: "higher", warn: "", bad: "" };
 	}
 	if (kind === "dots") {
-		return { kind, tone: "", filled: "", total: "" };
+		return { kind, tone: "", toneFormula: "", filled: "", total: "" };
 	}
 	return {
 		kind,
@@ -147,11 +159,19 @@ function split(text: string, separator: RegExp): string[] {
 const pipes = (text: string) => split(text, /\|/);
 const words = (text: string) => split(text, /[\s|]/).filter(Boolean);
 
-function toned(text: string): { tone: Tone; rest: string } {
+// A leading formula is a color when it gives one of the color words, as in `IF(x, "good", "bad")`.
+const TONE_WORD = /"\s*(good|warn|bad|neutral)\s*"/i;
+
+function toned(text: string): { tone: Tone; toneFormula: string; rest: string } {
+	const end = text.startsWith("{") ? closeOf(text) : -1;
+	const after = end < 0 ? "" : text.slice(end + 1);
+	if (end > 0 && TONE_WORD.test(text.slice(1, end)) && /^(\s+\S|\{)/.test(after)) {
+		return { tone: "formula", toneFormula: text.slice(1, end).trim(), rest: after.trim() };
+	}
 	const match = text.match(/^(\w+)\s+(.*)$/);
 	return match && TONES.includes(match[1])
-		? { tone: match[1] as Tone, rest: match[2] }
-		: { tone: "", rest: text };
+		? { tone: match[1] as Tone, toneFormula: "", rest: match[2] }
+		: { tone: "", toneFormula: "", rest: text };
 }
 
 /** The index of the } closing a { at the start of `text`, or -1. */
@@ -281,9 +301,10 @@ function fraction(value: string, from: string, to: string, defs: Map<string, str
 	return f === "0" ? `${x} / ${t}` : `(${x} - ${f}) / (${t} - ${f})`;
 }
 
-function readPart(key: string, text: string): Part | null {
+/** The part a line describes, or why the form can't show it. */
+function readPart(key: string, text: string): Part | string {
 	if (key === "bar") {
-		const { tone, rest } = toned(text);
+		const { tone, toneFormula, rest } = toned(text);
 		const [first = "", ...after] = pipes(rest);
 		const [fill, ...firstLabel] = words(first);
 		const labels = [firstLabel.join(" "), ...after].filter(Boolean);
@@ -298,17 +319,20 @@ function readPart(key: string, text: string): Part | null {
 			}
 		}
 		const value = fill === undefined ? null : readNumber(fill);
-		if (value === null || plain.length > 2) {
-			return null;
+		if (value === null) {
+			return "The bar's fill isn't a number or a single formula.";
+		}
+		if (plain.length > 2) {
+			return "The bar has more than a start and an end label.";
 		}
 		// One label on its own sits at the bar's end.
 		const [start, end] = plain.length === 2 ? plain : ["", plain[0] ?? ""];
-		return { kind: "bar", tone, fill: value, from: "", to: "", start, end, ticks };
+		return { kind: "bar", tone, toneFormula, fill: value, from: "", to: "", start, end, ticks };
 	}
 	if (key === "meter") {
 		const [measure, warn, bad = "", ...extra] = words(text).map(readNumber);
 		if (measure == null || warn == null || bad === null || extra.length) {
-			return null;
+			return "The meter needs a value and one or two thresholds, each a number or a single formula.";
 		}
 		// One threshold splits good from bad; two list warn then bad, rising when lower is better.
 		if (bad === "") {
@@ -329,18 +353,18 @@ function readPart(key: string, text: string): Part | null {
 		};
 	}
 	if (key === "dots") {
-		const { tone, rest } = toned(text);
+		const { tone, toneFormula, rest } = toned(text);
 		const [filled, total, ...extra] = words(rest).map(readNumber);
 		return filled == null || total == null || extra.length
-			? null
-			: { kind: "dots", tone, filled, total };
+			? "The dots need a filled count and a total, each a number or a single formula."
+			: { kind: "dots", tone, toneFormula, filled, total };
 	}
 	const parts = pipes(text).map((part) => {
 		const pieces = split(part, /\s/).filter(Boolean);
 		const amount = pieces.pop() ?? "";
 		return { label: pieces.join(" "), amount: readSlot(amount) };
 	});
-	return parts.length >= 2 ? { kind: "split", parts } : null;
+	return parts.length >= 2 ? { kind: "split", parts } : "The split needs at least two parts.";
 }
 
 function readNote(text: string): Note {
@@ -360,33 +384,38 @@ function readNote(text: string): Note {
 
 const KEY = /^(value|note|badge|icon|bar|meter|dots|split):\s*(.*)$/;
 
-/** The form for a template, or null when the template has something the form can't show. */
-export function readModel(template: string): Model | null {
+/** The form for a template, or why the form can't show it. */
+function read(template: string): Model | string {
 	const model = emptyModel();
-	for (const line of template.split("\n").map((l) => l.trim())) {
-		if (!line) {
-			continue;
-		}
+	const lines = template
+		.split("\n")
+		.map((l) => l.trim())
+		.filter(Boolean);
+	if (lines.length && !lines.some((line) => KEY.test(line))) {
+		return "It's a plain formula, not card lines such as value and note.";
+	}
+	for (const [i, line] of lines.entries()) {
 		const match = line.match(KEY);
 		if (!match) {
-			return null;
+			const start = line.length > 30 ? `${line.slice(0, 30)}…` : line;
+			return `Line ${i + 1}, "${start}", isn't a card part like value: or note:.`;
 		}
 		const [, key, text] = match;
 		if (key === "icon") {
 			model.icon = text;
 		} else if (key === "value") {
-			const { tone, rest } = toned(text);
+			const { tone, toneFormula, rest } = toned(text);
 			const [main = "", ...suffix] = pipes(rest);
-			model.value = { slot: readSlot(main), tone, suffix: suffix.join(" | ") };
+			model.value = { slot: readSlot(main), tone, toneFormula, suffix: suffix.join(" | ") };
 		} else if (key === "badge") {
-			const { tone, rest } = toned(text);
-			model.badge = { mode: "fixed", text: rest, tone };
+			const { tone, toneFormula, rest } = toned(text);
+			model.badge = { mode: "fixed", text: rest, tone, toneFormula };
 		} else if (key === "note") {
 			model.notes.push(readNote(text));
 		} else {
 			const part = readPart(key, text);
-			if (!part) {
-				return null;
+			if (typeof part === "string") {
+				return part;
 			}
 			model.parts.push(part);
 		}
@@ -394,7 +423,29 @@ export function readModel(template: string): Model | null {
 	return model;
 }
 
-const withTone = (tone: Tone, text: string) => (tone ? `${tone} ${text}` : text);
+/** The form for a template, or null when the template has something the form can't show. */
+export function readModel(template: string): Model | null {
+	const model = read(template);
+	return typeof model === "string" ? null : model;
+}
+
+/** Why the form can't show a template, or null when it can. */
+export function unreadable(template: string): string | null {
+	const model = read(template);
+	return typeof model === "string" ? model : null;
+}
+
+function withTone(
+	owner: { tone: Tone; toneFormula?: string },
+	text: string,
+	defs: Map<string, string>,
+): string {
+	if (owner.tone !== "formula") {
+		return owner.tone ? `${owner.tone} ${text}` : text;
+	}
+	const formula = owner.toneFormula?.trim();
+	return formula ? `{${substitute(formula, defs)}} ${text}` : text;
+}
 const quote = (text: string) => `"${text.replaceAll('"', '""')}"`;
 
 type Meter = Extract<Part, { kind: "meter" }>;
@@ -419,7 +470,7 @@ function writePart(part: Part, defs: Map<string, string>): string | null {
 			part.end.trim(),
 		].filter(Boolean);
 		const fill = writeNumber(fraction(part.fill, part.from, part.to, defs));
-		return `bar: ${withTone(part.tone, [fill, ...labels].join(" | "))}`;
+		return `bar: ${withTone(part, [fill, ...labels].join(" | "), defs)}`;
 	}
 	if (part.kind === "meter") {
 		if (!complete(part)) {
@@ -441,7 +492,7 @@ function writePart(part: Part, defs: Map<string, string>): string | null {
 	if (part.kind === "dots") {
 		const filled = writeNumber(part.filled.trim() ? substitute(part.filled.trim(), defs) : "");
 		const total = writeNumber(part.total.trim() ? substitute(part.total.trim(), defs) : "");
-		return filled && total ? `dots: ${withTone(part.tone, `${filled} ${total}`)}` : null;
+		return filled && total ? `dots: ${withTone(part, `${filled} ${total}`, defs)}` : null;
 	}
 	const parts = part.parts
 		.map((p) => [p.label.trim(), writeSlot(p.amount, defs)].filter(Boolean).join(" "))
@@ -479,13 +530,13 @@ export function writeModel(model: Model): string {
 	const badge = model.badge;
 	let badgeLine: string | null = null;
 	if (badge?.mode === "fixed" && badge.text.trim()) {
-		badgeLine = `badge: ${withTone(badge.tone, badge.text.trim())}`;
+		badgeLine = `badge: ${withTone(badge, badge.text.trim(), defs)}`;
 	} else if (badge?.mode === "meter" && meter) {
 		badgeLine = meterBadgeLine(badge, meter, defs);
 	}
 	return [
 		model.icon.trim() && `icon: ${model.icon.trim()}`,
-		value && `value: ${withTone(model.value.tone, suffix ? `${value} | ${suffix}` : value)}`,
+		value && `value: ${withTone(model.value, suffix ? `${value} | ${suffix}` : value, defs)}`,
 		badgeLine,
 		...model.notes
 			.map((note) => [writeSlot(note.slot, defs), note.text.trim()].filter(Boolean).join(" "))

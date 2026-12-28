@@ -55,7 +55,7 @@
 	function removePart(index: number) {
 		const [removed] = model.parts.splice(index, 1);
 		if (removed.kind === "meter" && model.badge?.mode === "meter") {
-			model.badge = { mode: "fixed", text: model.badge.good, tone: "" };
+			model.badge = { mode: "fixed", text: model.badge.good, tone: "", toneFormula: "" };
 		}
 	}
 
@@ -101,13 +101,28 @@
 	{/if}
 {/snippet}
 
-{#snippet colorField(owner: { tone: Tone }, label: string, auto: string)}
-	<select class="abt-input" aria-label="{label} color" bind:value={owner.tone}>
+{#snippet colorField(owner: { tone: Tone; toneFormula: string }, label: string, auto: string)}
+	<select
+		class="abt-input"
+		aria-label="{label} color"
+		bind:value={owner.tone}
+		onchange={() => (owner.toneFormula ??= "")}
+	>
 		<option value="">{auto}</option>
 		{#each COLORS as color (color.value)}
 			<option value={color.value}>{color.label}</option>
 		{/each}
+		<option value="formula">Formula</option>
 	</select>
+	{#if owner.tone === "formula"}
+		<ExprField
+			bind:value={owner.toneFormula}
+			label="{label} color formula"
+			placeholder="IF(saved >= goal, &quot;good&quot;, &quot;warn&quot;)"
+			{names}
+			{queries}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet range(part: { from: string; to: string }, label: string)}
@@ -293,7 +308,7 @@
 								aria-pressed={badge.mode === "fixed"}
 								onclick={() => {
 									if (badge.mode !== "fixed") {
-										model.badge = { mode: "fixed", text: badge.good, tone: "" };
+										model.badge = { mode: "fixed", text: badge.good, tone: "", toneFormula: "" };
 									}
 								}}>Fixed</button
 							>
@@ -324,14 +339,16 @@
 					{/if}
 				</div>
 			{:else if badge.mode === "fixed"}
-				<div class="row">
+				<div class="stack">
 					<input
-						class="abt-input grow"
+						class="abt-input"
 						aria-label="Badge"
 						placeholder="Text, with formulas in braces"
 						bind:value={badge.text}
 					/>
-					{@render colorField(badge, "Badge", meter ? "From meter" : "Neutral")}
+					<div class="row">
+						{@render colorField(badge, "Badge", meter ? "From meter" : "Neutral")}
+					</div>
 				</div>
 			{/if}
 		</section>
@@ -505,7 +522,10 @@
 			<button
 				type="button"
 				class="abt-btn abt-btn--sm"
-				onclick={() => (model.badge = meter ? meterBadge() : { mode: "fixed", text: "", tone: "" })}
+				onclick={() =>
+					(model.badge = meter
+						? meterBadge()
+						: { mode: "fixed", text: "", tone: "", toneFormula: "" })}
 				><Plus size={14} />Badge</button
 			>
 		{/if}
