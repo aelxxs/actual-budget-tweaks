@@ -1,6 +1,6 @@
 import { loadCurrentBudgetId } from "@lib/actual/actual-api";
 import { getValue, setValue } from "@lib/store";
-import type { Model } from "./builder";
+import { type Model, MODEL_VERSION } from "./builder";
 
 /** Each card's Builder form, kept with the formula it wrote, per budget. */
 export const FORMS_KEY = "formula-builder";
@@ -12,14 +12,15 @@ async function formsKey(): Promise<string | null> {
 	return budgetId ? `${FORMS_KEY}:${budgetId}` : null;
 }
 
-/** The form that wrote `formula`; null once the formula was changed some other way. */
+/** The form that wrote `formula`; null once the formula changed some other way, or the form's shape did. */
 export async function loadForm(widgetId: string, formula: string): Promise<Model | null> {
 	const key = await formsKey();
 	if (!key) {
 		return null;
 	}
 	const saved = (await getValue<Forms>(key, {}))[widgetId];
-	return saved && saved.formula.trim() === formula.trim() ? saved.model : null;
+	const current = saved?.model.version === MODEL_VERSION;
+	return current && saved.formula.trim() === formula.trim() ? saved.model : null;
 }
 
 export async function saveForm(widgetId: string, model: Model, formula: string): Promise<void> {

@@ -80,7 +80,17 @@ await builder.link(() => {
 	throw new Error("builder.ts should have no imports");
 });
 await builder.evaluate();
-const { readModel, writeModel, emptyModel, unreadable } = builder.namespace;
+const {
+	readModel,
+	writeModel,
+	emptyModel,
+	newModel,
+	emptyBadge,
+	emptyNote,
+	emptyPart,
+	derivedNames,
+	unreadable,
+} = builder.namespace;
 
 test("the builder reads and writes every part", () => {
 	for (const template of [
@@ -105,6 +115,8 @@ test("the builder reads value slots", () => {
 		kind: "bar",
 		tone: "",
 		toneFormula: "",
+		preset: "custom",
+		endPreset: "custom",
 		fill: "0.13",
 		from: "",
 		to: "",
@@ -121,6 +133,7 @@ test("the builder reads value slots", () => {
 
 test("a bolded leading formula in a note reads as the note's amount", () => {
 	assert.deepEqual(readModel('note: **{QUERY("a") | money}** saved').notes[0], {
+		preset: "custom",
 		slot: { expr: 'QUERY("a")', format: "money", digits: "" },
 		text: "saved",
 	});
@@ -138,15 +151,7 @@ test("an empty form writes nothing and unfinished parts leave their line out", (
 	assert.equal(writeModel(emptyModel()), "");
 	const model = emptyModel();
 	model.value.slot.expr = "1";
-	model.parts.push({
-		kind: "meter",
-		measure: "0.2",
-		from: "",
-		to: "",
-		better: "higher",
-		warn: "",
-		bad: "",
-	});
+	model.parts.push({ kind: "meter", preset: "custom", measure: "0.2", from: "", to: "" });
 	assert.equal(writeModel(model), "value: {1}");
 });
 
@@ -172,18 +177,14 @@ test("named values stand in for their formulas, using the ones above them", () =
 
 test("ranges and thresholds in the card's units become fractions", () => {
 	const model = emptyModel();
-	model.parts.push({
-		kind: "meter",
-		measure: "rate",
-		from: "0%",
-		to: "100%",
-		better: "higher",
-		warn: "20%",
-		bad: "10%",
-	});
+	model.parts.push({ kind: "meter", preset: "custom", measure: "rate", from: "0%", to: "100%" });
+	model.status = { ...model.status, kind: "levels", better: "higher", warn: "20%", bad: "10%" };
 	model.parts.push({
 		kind: "bar",
 		tone: "",
+		toneFormula: "",
+		preset: "custom",
+		endPreset: "custom",
 		fill: 'QUERY("spend")',
 		from: "",
 		to: "1,500",
@@ -198,28 +199,79 @@ test("ranges and thresholds in the card's units become fractions", () => {
 	);
 });
 
-test("a badge that follows the meter picks its text by the same thresholds", () => {
+test("a status badge names the level by the same thresholds the meter draws", () => {
 	const model = emptyModel();
-	model.parts.push({
-		kind: "meter",
-		measure: "x",
-		from: "",
-		to: "",
+	model.value.slot.expr = "x";
+	model.parts.push({ kind: "meter", preset: "value", measure: "", from: "", to: "" });
+	model.status = {
+		...model.status,
+		kind: "levels",
 		better: "higher",
 		warn: "20%",
 		bad: "10%",
-	});
-	model.badge = { mode: "meter", good: "On target", warn: "Close", bad: "Behind" };
-	assert.equal(
-		writeModel(model).split("\n")[0],
-		'badge: {IF((x) < 0.1, "bad Behind", IF((x) < 0.2, "warn Close", "good On target"))}',
-	);
-	model.parts[0].better = "lower";
-	model.parts[0].bad = "";
+		names: { ...model.status.names, good: "On target" },
+	};
+	model.badge = { mode: "status", text: "", tone: "", toneFormula: "" };
 	assert.equal(
 		writeModel(model),
-		'badge: {IF((x) >= 0.2, "warn Close", "good On target")}\nmeter: {x} 0.2 1',
+		"value: {x}\n" +
+			'badge: {IF((x) < 0.1, "bad Behind", IF((x) < 0.2, "warn Close", "good On target"))}\n' +
+			"meter: {(x)} 0.2 0.1",
 	);
+	model.status.better = "lower";
+	model.status.bad = "";
+	assert.equal(
+		writeModel(model).split("\n").slice(1).join("\n"),
+		'badge: {IF((x) >= 0.2, "warn Close", "good On target")}\nmeter: {(x)} 0.2 1',
+	);
+});
+
+test("an emergency fund card needs no formulas", () => {
+	const model = newModel();
+	model.value.source.accounts = ["Ally Savings"];
+	model.target = { ...model.target, kind: "fixed", amount: "25,000" };
+	model.status = {
+		...model.status,
+		kind: "target",
+		names: { ...model.status.names, good: "Funded" },
+	};
+	model.badge = emptyBadge(model);
+	model.notes.push(emptyNote(model));
+	model.parts.push(emptyPart("bar", model));
+	const status = '{IF((BALANCE_OF("Ally Savings")) >= (25000), "good", "neutral")}';
+	assert.deepEqual(derivedNames(model), ["value", "target", "remaining", "progress", "status"]);
+	assert.deepEqual(writeModel(model).split("\n"), [
+		`value: ${status} {BALANCE_OF("Ally Savings") | money}`,
+		`badge: ${status} {(IF((25000) = 0, 0, (BALANCE_OF("Ally Savings")) / (25000))) | percent} of goal`,
+		`note: {IF((BALANCE_OF("Ally Savings")) >= (25000), "**Goal reached**", "**" & FORMATCURRENCY(MAX((25000) - (BALANCE_OF("Ally Savings")), 0)) & "** to go")}`,
+		`bar: ${status} {(IF((25000) = 0, 0, (BALANCE_OF("Ally Savings")) / (25000)))} | {(25000) | money} goal`,
+	]);
+	// Without a target, the parts that need one leave their line out.
+	model.target.kind = "none";
+	assert.equal(writeModel(model), 'value: {BALANCE_OF("Ally Savings") | money}');
+});
+
+test("a query source totals or counts, and its categories' goal can be the target", () => {
+	const model = newModel();
+	model.value.source = { kind: "query", accounts: [], query: "food", count: true };
+	model.value.slot.format = "number";
+	model.value.tone = "";
+	model.target = { kind: "goal", amount: "", query: "food", expr: "" };
+	assert.equal(writeModel(model), 'value: {QUERY_COUNT("food") | number}');
+	model.value.source.count = false;
+	model.badge = { mode: "percent", text: "", tone: "", toneFormula: "" };
+	assert.match(writeModel(model), /BUDGET_QUERY\("goal", QUERY_EXTRACT_CATEGORIES\("food"\)/);
+});
+
+test("named values work inside text braces", () => {
+	const model = emptyModel();
+	model.values = [{ name: "goal", expr: "25000" }];
+	model.badge = { mode: "custom", text: "{goal | money} goal", tone: "", toneFormula: "" };
+	assert.equal(writeModel(model), "badge: {(25000) | money} goal");
+	// The card's own names aren't named values.
+	model.values = [{ name: "value", expr: "1" }];
+	model.badge.text = "{value}";
+	assert.equal(writeModel(model), "badge: {value}");
 });
 
 test("a color can be a formula that gives a color word", () => {
@@ -240,10 +292,10 @@ test("a color can be a formula that gives a color word", () => {
 	const model = emptyModel();
 	model.values = [{ name: "met", expr: "1 > 0" }];
 	model.value = {
+		...model.value,
 		slot: { expr: "1", format: "", digits: "" },
 		tone: "formula",
 		toneFormula: 'IF(met, "good", "bad")',
-		suffix: "",
 	};
 	assert.equal(writeModel(model), 'value: {IF((1 > 0), "good", "bad")} {1}');
 });

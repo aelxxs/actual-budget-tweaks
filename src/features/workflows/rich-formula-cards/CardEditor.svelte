@@ -2,7 +2,7 @@
 	import { onDestroy } from "svelte";
 	import { readCode, writeCode } from "./code-editor";
 	import { compileTemplate, decompileFormula } from "./template";
-	import { type Model, emptyModel, readModel, unreadable, writeModel } from "./builder";
+	import { type Model, emptyModel, newModel, readModel, unreadable, writeModel } from "./builder";
 	import { loadForm, saveForm } from "./forms";
 	import { formulaPage } from "./page.svelte";
 	import Builder from "./Builder.svelte";
@@ -23,7 +23,7 @@
 	const SAVE_DELAY = 1000;
 
 	/** The form for a formula's text, or null when it isn't a card the Builder can hold. */
-	const formFor = (text: string) => (text.trim() ? readModel(text) : null);
+	const formFor = (text: string) => (text.trim() ? readModel(text) : newModel());
 
 	// svelte-ignore state_referenced_locally
 	const initialCode = readCode(content) ?? "";
@@ -127,7 +127,7 @@
 				{problem || "This formula has parts the Builder can't show."} Keep editing it in Formula, or start
 				a new card here, which replaces it.
 			</p>
-			<button type="button" class="abt-btn abt-btn--sm" onclick={() => (form = emptyModel())}
+			<button type="button" class="abt-btn abt-btn--sm" onclick={() => (form = newModel())}
 				>Start a new card</button
 			>
 		{/if}

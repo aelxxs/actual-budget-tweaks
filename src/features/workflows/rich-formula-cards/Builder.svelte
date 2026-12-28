@@ -1,19 +1,25 @@
 <script lang="ts">
 	import { GLYPHS, type Glyph } from "@lib/glyphs";
 	import GlyphIcon from "@lib/components/GlyphIcon.svelte";
+	import { send } from "@lib/actual/actual-api";
 	import { Plus, X } from "@lucide/svelte";
+	import { SvelteSet } from "svelte/reactivity";
 	import {
 		type Format,
+		type Level,
 		type Model,
 		type Part,
 		type Slot,
 		type Tone,
+		DERIVED,
 		NAME,
+		derivedNames,
+		emptyBadge,
+		emptyNote,
 		emptyPart,
 		emptySlot,
-		meterBadge,
+		hasTarget,
 	} from "./builder";
-	import { SvelteSet } from "svelte/reactivity";
 	import ExprField from "./ExprField.svelte";
 
 	/** `model` is the form's state, which the caller writes out as it changes. */
@@ -41,27 +47,64 @@
 	];
 	const kindLabel = (kind: Part["kind"]) => KINDS.find((k) => k.kind === kind)?.label ?? kind;
 
-	type Meter = Extract<Part, { kind: "meter" }>;
-	const meter = $derived(model.parts.find((p): p is Meter => p.kind === "meter"));
+	const meter = $derived(model.parts.find((p) => p.kind === "meter"));
+	const target = $derived(hasTarget(model));
+	const status = $derived(model.status);
 
-	/** The names a field may use: every value's, or for a value, the ones above it. */
+	/** The names a named value may use: the ones above it. */
 	const namesBefore = (index: number) =>
 		model.values
 			.slice(0, index)
 			.map((v) => v.name.trim())
 			.filter((name) => NAME.test(name));
-	const names = $derived(namesBefore(model.values.length));
-	const duplicate = (index: number) => namesBefore(index).includes(model.values[index].name.trim());
+	const userNames = $derived(namesBefore(model.values.length));
+	/** The names a card field may use: named values and the card's own. */
+	const names = $derived([...userNames, ...derivedNames(model)]);
+	const taken = (index: number) => {
+		const name = model.values[index].name.trim();
+		return (DERIVED as readonly string[]).includes(name) || namesBefore(index).includes(name);
+	};
 
-	function removePart(index: number) {
-		const [removed] = model.parts.splice(index, 1);
-		if (removed.kind === "meter" && model.badge?.mode === "meter") {
-			model.badge = { mode: "fixed", text: model.badge.good, tone: "", toneFormula: "" };
+	let accounts = $state<string[]>([]);
+	void send<{ name: string; closed?: boolean | number; tombstone?: boolean | number }[]>(
+		"accounts-get",
+	)
+		.then((rows) => (accounts = rows.filter((a) => !a.closed && !a.tombstone).map((a) => a.name)))
+		.catch(() => {});
+
+	const sourceChoice = $derived(
+		model.value.source.kind === "query"
+			? `query:${model.value.source.query}`
+			: model.value.source.kind,
+	);
+	function pickSource(choice: string) {
+		const source = model.value.source;
+		if (choice.startsWith("query:")) {
+			source.kind = "query";
+			source.query = choice.slice("query:".length);
+		} else {
+			source.kind = choice as "accounts" | "custom";
+		}
+		if (source.kind !== "custom" && model.value.slot.format === "text") {
+			model.value.slot.format = "money";
+		}
+	}
+	function pickTarget(kind: Model["target"]["kind"]) {
+		model.target.kind = kind;
+		if (kind === "goal" && !model.target.query) {
+			const source = model.value.source;
+			model.target.query = source.kind === "query" && source.query ? source.query : queries[0];
+		}
+		if (!hasTarget(model) && model.status.kind === "target") {
+			model.status.kind = "none";
 		}
 	}
 
 	function addPart(kind: Part["kind"]) {
-		model.parts.push(emptyPart(kind));
+		model.parts.push(emptyPart(kind, model));
+		if (kind === "meter" && model.status.kind !== "levels") {
+			model.status.kind = "levels";
+		}
 	}
 
 	let picking = $state(false);
@@ -72,14 +115,14 @@
 			`${g.name} ${g.words}`.toLowerCase().includes(search.trim().toLowerCase()),
 		),
 	);
-	const higher = $derived(meter?.better !== "lower");
+	const higher = $derived(status.better !== "lower");
 
 	/** Optional fields show as a dashed chip until they're opened or hold text. */
 	const opened = new SvelteSet<string>();
 	const focusNow = (node: HTMLElement) => node.focus();
 </script>
 
-{#snippet slotField(slot: Slot, label: string, placeholder: string)}
+{#snippet slotField(slot: Slot, label: string, placeholder: string, text = true)}
 	{#if slot.format === "text"}
 		<input
 			class="abt-input grow"
@@ -87,11 +130,11 @@
 			placeholder="Text, with formulas in braces"
 			bind:value={slot.expr}
 		/>
-	{:else}
+	{:else if text}
 		<ExprField bind:value={slot.expr} {label} {placeholder} {names} {queries} />
 	{/if}
 	<select class="abt-input" aria-label="{label} format" bind:value={slot.format}>
-		{#each FORMATS as format (format.value)}
+		{#each FORMATS.filter((f) => text || f.value !== "text") as format (format.value)}
 			<option value={format.value}>{format.label}</option>
 		{/each}
 	</select>
@@ -99,7 +142,11 @@
 		<select class="abt-input" aria-label="{label} decimal places" bind:value={slot.digits}>
 			{#each DIGITS as digits (digits)}
 				<option value={digits}
-					>{digits === "" ? "Auto" : digits === "1" ? "1 decimal" : `${digits} decimals`}</option
+					>{digits === ""
+						? "Auto decimals"
+						: digits === "1"
+							? "1 decimal"
+							: `${digits} decimals`}</option
 				>
 			{/each}
 		</select>
@@ -113,17 +160,18 @@
 		bind:value={owner.tone}
 		onchange={() => (owner.toneFormula ??= "")}
 	>
+		<option value="status">Color from status</option>
 		<option value="">{auto}</option>
 		{#each COLORS as color (color.value)}
 			<option value={color.value}>{color.label}</option>
 		{/each}
-		<option value="formula">Formula</option>
+		<option value="formula">Custom formula…</option>
 	</select>
 	{#if owner.tone === "formula"}
 		<ExprField
 			bind:value={owner.toneFormula}
 			label="{label} color formula"
-			placeholder="IF(saved >= goal, &quot;good&quot;, &quot;warn&quot;)"
+			placeholder="e.g. IF(value >= target, &quot;good&quot;, &quot;warn&quot;)"
 			{names}
 			{queries}
 		/>
@@ -187,6 +235,19 @@
 	<span class="dot" data-tone={tone}></span>
 {/snippet}
 
+{#snippet levelName(level: Level, label: string)}
+	<input
+		class="abt-input grow"
+		aria-label="{label} name"
+		placeholder={label}
+		bind:value={status.names[level]}
+	/>
+{/snippet}
+
+{#snippet needs(what: string)}
+	<span class="hint">Needs {what}</span>
+{/snippet}
+
 <div class="builder">
 	{#if model.values.length}
 		<section class="sec">
@@ -198,8 +259,7 @@
 				<div class="row">
 					<input
 						class="abt-input name"
-						class:is-invalid={!!value.name.trim() &&
-							(!NAME.test(value.name.trim()) || duplicate(i))}
+						class:is-invalid={!!value.name.trim() && (!NAME.test(value.name.trim()) || taken(i))}
 						aria-label="Value {i + 1} name"
 						placeholder="name"
 						spellcheck="false"
@@ -225,17 +285,222 @@
 			<h4>Card</h4>
 		</header>
 		<div class="fields">
-			<span class="field">Value</span>
-			<div class="row">
-				{@render slotField(model.value.slot, "Value", 'e.g. QUERY("spend")')}
-				{@render optional(
-					() => model.value.suffix,
-					(text) => (model.value.suffix = text),
-					"suffix",
-					"Label",
-					"Optional, e.g. / day",
-				)}
+			<span class="field top">Value</span>
+			<div class="stack">
+				<div class="row">
+					<select
+						class="abt-input"
+						aria-label="Value source"
+						value={sourceChoice}
+						onchange={(e) => pickSource(e.currentTarget.value)}
+					>
+						<option value="accounts">Account balance</option>
+						{#each queries as name (name)}
+							<option value="query:{name}">Query: {name}</option>
+						{/each}
+						<option value="custom">Custom formula…</option>
+					</select>
+					{#if model.value.source.kind === "query"}
+						<select
+							class="abt-input"
+							aria-label="Value from the query"
+							bind:value={model.value.source.count}
+						>
+							<option value={false}>Total</option>
+							<option value={true}>Count of transactions</option>
+						</select>
+					{/if}
+					{#if model.value.source.kind !== "custom"}
+						{@render slotField(model.value.slot, "Value", "", false)}
+					{/if}
+				</div>
+				{#if model.value.source.kind === "accounts"}
+					<div class="row">
+						{#each model.value.source.accounts as name, i (name)}
+							<span class="pick"
+								>{name}<button
+									type="button"
+									aria-label="Remove {name}"
+									onclick={() => model.value.source.accounts.splice(i, 1)}><X size={12} /></button
+								></span
+							>
+						{/each}
+						<select
+							class="abt-input add-select"
+							aria-label="Add an account"
+							value=""
+							onchange={(e) => {
+								if (e.currentTarget.value) {
+									model.value.source.accounts.push(e.currentTarget.value);
+								}
+								e.currentTarget.value = "";
+							}}
+						>
+							<option value="" disabled
+								>{model.value.source.accounts.length ? "+ Account" : "Pick an account"}</option
+							>
+							{#each accounts.filter((a) => !model.value.source.accounts.includes(a)) as name (name)}
+								<option value={name}>{name}</option>
+							{/each}
+						</select>
+					</div>
+				{:else if model.value.source.kind === "custom"}
+					<div class="row">
+						{@render slotField(model.value.slot, "Value", 'e.g. QUERY("spend")')}
+					</div>
+				{/if}
+				<div class="row">
+					{@render optional(
+						() => model.value.suffix,
+						(text) => (model.value.suffix = text),
+						"suffix",
+						"Label",
+						"Optional, e.g. / day",
+					)}
+				</div>
 			</div>
+
+			<span class="field">Target</span>
+			<div class="row">
+				<select
+					class="abt-input"
+					aria-label="Target"
+					value={model.target.kind}
+					onchange={(e) => pickTarget(e.currentTarget.value as Model["target"]["kind"])}
+				>
+					<option value="none">None</option>
+					<option value="fixed">Fixed amount</option>
+					{#if queries.length}
+						<option value="goal">Category goal</option>
+					{/if}
+					<option value="custom">Custom formula…</option>
+				</select>
+				{#if model.target.kind === "fixed"}
+					<input
+						class="abt-input amount"
+						aria-label="Target amount"
+						placeholder="e.g. 25,000"
+						inputmode="decimal"
+						bind:value={model.target.amount}
+					/>
+				{:else if model.target.kind === "goal"}
+					<select class="abt-input" aria-label="Goal of the query" bind:value={model.target.query}>
+						{#each queries as name (name)}
+							<option value={name}>Goal of {name}'s categories</option>
+						{/each}
+					</select>
+				{:else if model.target.kind === "custom"}
+					<ExprField
+						bind:value={model.target.expr}
+						label="Target formula"
+						placeholder="e.g. 25000"
+						names={userNames}
+						{queries}
+					/>
+				{/if}
+			</div>
+
+			<span class="field top">Status</span>
+			<div class="stack">
+				<div class="row">
+					<select class="abt-input" aria-label="Status" bind:value={model.status.kind}>
+						<option value="none">None</option>
+						<option value="target" disabled={!target}>Good when the value reaches the target</option
+						>
+						<option value="levels">Thresholds</option>
+					</select>
+					{#if status.kind === "levels"}
+						<div class="abt-seg abt-seg--sm" role="group" aria-label="Better when">
+							<button
+								type="button"
+								aria-pressed={status.better === "higher"}
+								onclick={() => (status.better = "higher")}>Higher is better</button
+							>
+							<button
+								type="button"
+								aria-pressed={status.better === "lower"}
+								onclick={() => (status.better = "lower")}>Lower is better</button
+							>
+						</div>
+					{/if}
+				</div>
+				{#if status.kind === "target"}
+					{#if !target}
+						{@render needs("a target")}
+					{/if}
+					<div class="bands two">
+						<div class="band">
+							{@render dot("good")}<span class="word">At target</span>
+							{@render levelName("good", "Good")}
+						</div>
+						<div class="band">
+							{@render dot("neutral")}<span class="word">Below</span>
+							{@render levelName("below", "Below target")}
+						</div>
+					</div>
+				{:else if status.kind === "levels"}
+					<div class="bands">
+						<div class="band">
+							{@render dot("good")}<span class="word">Good</span><span></span>
+							{@render levelName("good", "Good")}
+						</div>
+						<div class="band">
+							{@render dot("warn")}<span class="word">{higher ? "Below" : "From"}</span>
+							<input
+								class="abt-input short"
+								aria-label="Warning threshold"
+								placeholder={higher ? "20%" : "80%"}
+								bind:value={status.warn}
+							/>
+							{@render levelName("warn", "Warning")}
+						</div>
+						{#if status.bad || opened.has("bad")}
+							<div class="band">
+								{@render dot("bad")}<span class="word">{higher ? "Below" : "From"}</span>
+								<input
+									class="abt-input short"
+									aria-label="Bad threshold"
+									placeholder={higher ? "10%" : "90%"}
+									bind:value={status.bad}
+									use:focusNow
+									onblur={() => opened.delete("bad")}
+								/>
+								{@render levelName("bad", "Bad")}
+							</div>
+						{:else}
+							{@render add("Bad level", () => opened.add("bad"))}
+						{/if}
+					</div>
+				{/if}
+			</div>
+
+			{#each model.notes as note, i (i)}
+				<span class="field top">Note</span>
+				<div class="stack">
+					<div class="row">
+						<select class="abt-input" aria-label="Note {i + 1}" bind:value={note.preset}>
+							<option value="remaining" disabled={!target}>Left to the target</option>
+							<option value="custom">Custom</option>
+						</select>
+						{#if note.preset === "remaining" && !target}
+							{@render needs("a target")}
+						{/if}
+						<span class="spacer"></span>
+						{@render remove(`Remove note ${i + 1}`, () => model.notes.splice(i, 1))}
+					</div>
+					{#if note.preset === "custom"}
+						<div class="row">
+							{@render slotField(note.slot, `Note ${i + 1} amount`, "Optional, e.g. remaining")}
+						</div>
+						<input
+							class="abt-input"
+							aria-label="Note {i + 1} text"
+							placeholder="Optional, e.g. saved through last month"
+							bind:value={note.text}
+						/>
+					{/if}
+				</div>
+			{/each}
 
 			<span class="field">Style</span>
 			<div class="row">
@@ -280,22 +545,6 @@
 					</div>
 				</div>
 			{/if}
-
-			{#each model.notes as note, i (i)}
-				<span class="field top">Note</span>
-				<div class="stack">
-					<div class="row">
-						{@render slotField(note.slot, `Note ${i + 1} amount`, 'Optional, e.g. QUERY("saved")')}
-						{@render remove(`Remove note ${i + 1}`, () => model.notes.splice(i, 1))}
-					</div>
-					<input
-						class="abt-input"
-						aria-label="Note {i + 1} text"
-						placeholder="Optional, e.g. saved through last month"
-						bind:value={note.text}
-					/>
-				</div>
-			{/each}
 		</div>
 	</section>
 
@@ -304,66 +553,39 @@
 		<section class="sec">
 			<header>
 				<h4>Badge</h4>
-				<div class="row">
-					{#if meter}
-						<div class="abt-seg abt-seg--sm" role="group" aria-label="Badge text">
-							<button
-								type="button"
-								aria-pressed={badge.mode === "meter"}
-								onclick={() => {
-									if (badge.mode !== "meter") {
-										model.badge = { ...meterBadge(), good: badge.text || "On track" };
-									}
-								}}>Follows meter</button
-							>
-							<button
-								type="button"
-								aria-pressed={badge.mode === "fixed"}
-								onclick={() => {
-									if (badge.mode !== "fixed") {
-										model.badge = { mode: "fixed", text: badge.good, tone: "", toneFormula: "" };
-									}
-								}}>Fixed</button
-							>
-						</div>
-					{/if}
-					{@render remove("Remove badge", () => {
-						model.badge = null;
-					})}
-				</div>
+				{@render remove("Remove badge", () => {
+					model.badge = null;
+				})}
 			</header>
-			{#if badge.mode === "meter" && meter}
-				<div class="bands">
-					<label class="band">
-						{@render dot("good")}<span class="word">Good</span>
-						<input class="abt-input" aria-label="Badge when good" bind:value={badge.good} />
-					</label>
-					{#if meter.warn.trim()}
-						<label class="band">
-							{@render dot("warn")}<span class="word">Warning</span>
-							<input class="abt-input" aria-label="Badge when warning" bind:value={badge.warn} />
-						</label>
-					{/if}
-					{#if meter.bad.trim()}
-						<label class="band">
-							{@render dot("bad")}<span class="word">Bad</span>
-							<input class="abt-input" aria-label="Badge when bad" bind:value={badge.bad} />
-						</label>
+			<div class="stack">
+				<div class="row">
+					<select class="abt-input" aria-label="Badge" bind:value={badge.mode}>
+						<option value="percent" disabled={!target}>Percent of the target</option>
+						<option value="status" disabled={status.kind === "none"}>Status name</option>
+						<option value="custom">Custom</option>
+					</select>
+					{#if badge.mode === "percent" && !target}
+						{@render needs("a target")}
+					{:else if badge.mode === "status" && status.kind === "none"}
+						{@render needs("a status")}
+					{:else if badge.mode === "status"}
+						<span class="hint">The names come from Status</span>
 					{/if}
 				</div>
-			{:else if badge.mode === "fixed"}
-				<div class="stack">
+				{#if badge.mode === "custom"}
 					<input
 						class="abt-input"
-						aria-label="Badge"
-						placeholder="e.g. {'{'}saved / goal | percent} of goal"
+						aria-label="Badge text"
+						placeholder="e.g. {'{'}progress | percent} of goal"
 						bind:value={badge.text}
 					/>
+				{/if}
+				{#if badge.mode !== "status"}
 					<div class="row">
 						{@render colorField(badge, "Badge", meter ? "Color from meter" : "Neutral color")}
 					</div>
-				</div>
-			{/if}
+				{/if}
+			</div>
 		</section>
 	{/if}
 
@@ -371,83 +593,71 @@
 		<section class="sec">
 			<header>
 				<h4>{kindLabel(part.kind)}</h4>
-				{@render remove(`Remove ${kindLabel(part.kind).toLowerCase()}`, () => removePart(i))}
+				{@render remove(`Remove ${kindLabel(part.kind).toLowerCase()}`, () =>
+					model.parts.splice(i, 1),
+				)}
 			</header>
 			<div class="fields">
 				{#if part.kind === "meter"}
 					<span class="field">Measures</span>
 					<div class="row">
-						<ExprField
-							bind:value={part.measure}
-							label="Meter value"
-							placeholder="e.g. rate"
-							{names}
-							{queries}
-						/>
+						<select class="abt-input" aria-label="Meter measures" bind:value={part.preset}>
+							<option value="value">The value</option>
+							<option value="custom">Custom formula…</option>
+						</select>
+						{#if part.preset === "custom"}
+							<ExprField
+								bind:value={part.measure}
+								label="Meter value"
+								placeholder="e.g. rate"
+								{names}
+								{queries}
+							/>
+						{/if}
 						{@render range(part, "Meter")}
 					</div>
 
-					<span class="field">Better</span>
+					<span class="field">Bands</span>
 					<div class="row">
-						<div class="abt-seg abt-seg--sm" role="group" aria-label="Better when">
-							<button
-								type="button"
-								aria-pressed={part.better === "higher"}
-								onclick={() => (part.better = "higher")}>Higher</button
-							>
-							<button
-								type="button"
-								aria-pressed={part.better === "lower"}
-								onclick={() => (part.better = "lower")}>Lower</button
-							>
-						</div>
-					</div>
-
-					<span class="field">Warning</span>
-					<div class="row">
-						{@render dot("warn")}
-						<span class="word">{higher ? "below" : "from"}</span>
-						<input
-							class="abt-input short"
-							aria-label="Warning threshold"
-							placeholder={higher ? "20%" : "80%"}
-							bind:value={part.warn}
-						/>
-					</div>
-
-					<span class="field">Bad</span>
-					<div class="row">
-						{#if part.bad || opened.has(`meter-${i}-bad`)}
-							{@render dot("bad")}
-							<span class="word">{higher ? "below" : "from"}</span>
-							<input
-								class="abt-input short"
-								aria-label="Bad threshold"
-								placeholder={higher ? "10%" : "90%"}
-								bind:value={part.bad}
-								use:focusNow
-								onblur={() => opened.delete(`meter-${i}-bad`)}
-							/>
+						{#if status.kind === "levels"}
+							<span class="hint">From the status thresholds</span>
 						{:else}
-							{@render add("Bad level", () => opened.add(`meter-${i}-bad`))}
+							{@render needs("status thresholds")}
+							<button
+								type="button"
+								class="abt-btn abt-btn--sm"
+								onclick={() => (model.status.kind = "levels")}>Use thresholds</button
+							>
 						{/if}
 					</div>
 				{:else if part.kind === "bar"}
 					<span class="field">Fill</span>
 					<div class="row">
-						<ExprField
-							bind:value={part.fill}
-							label="Bar fill"
-							placeholder="e.g. QUERY(&quot;spend&quot;)"
-							{names}
-							{queries}
-						/>
-						{@render range(part, "Bar")}
+						<select class="abt-input" aria-label="Bar fill" bind:value={part.preset}>
+							<option value="progress" disabled={!target}>Progress to the target</option>
+							<option value="value">The value</option>
+							<option value="custom">Custom formula…</option>
+						</select>
+						{#if part.preset === "progress" && !target}
+							{@render needs("a target")}
+						{/if}
+						{#if part.preset === "custom"}
+							<ExprField
+								bind:value={part.fill}
+								label="Bar fill"
+								placeholder="e.g. QUERY(&quot;spend&quot;)"
+								{names}
+								{queries}
+							/>
+						{/if}
+						{#if part.preset !== "progress"}
+							{@render range(part, "Bar")}
+						{/if}
 					</div>
 
 					<span class="field">Color</span>
 					<div class="row">
-						{@render colorField(part, "Bar", meter ? "From meter" : "Default")}
+						{@render colorField(part, "Bar", meter ? "Color from meter" : "Default color")}
 					</div>
 
 					<span class="field top">Labels</span>
@@ -460,13 +670,26 @@
 								"Start label",
 								"Optional, e.g. $0",
 							)}
-							{@render optional(
-								() => part.end,
-								(text) => (part.end = text),
-								`bar-${i}-end`,
-								"End label",
-								"Optional, e.g. {goal | money} goal",
-							)}
+							{#if part.endPreset === "target" && target}
+								<span class="pick"
+									>Target<button
+										type="button"
+										aria-label="Use your own end label"
+										onclick={() => (part.endPreset = "custom")}><X size={12} /></button
+									></span
+								>
+							{:else}
+								{@render optional(
+									() => part.end,
+									(text) => (part.end = text),
+									`bar-${i}-end`,
+									"End label",
+									"Optional, e.g. {target | money} goal",
+								)}
+								{#if target && !part.end}
+									{@render add("Target", () => (part.endPreset = "target"))}
+								{/if}
+							{/if}
 						</div>
 						{#each part.ticks as tick, j (j)}
 							<div class="row">
@@ -512,7 +735,7 @@
 
 					<span class="field">Color</span>
 					<div class="row">
-						{@render colorField(part, "Dots", "Default")}
+						{@render colorField(part, "Dots", "Default color")}
 					</div>
 				{:else}
 					{#each part.parts as piece, j (j)}
@@ -543,18 +766,13 @@
 			<button
 				type="button"
 				class="abt-btn abt-btn--sm"
-				onclick={() =>
-					(model.badge = meter
-						? meterBadge()
-						: { mode: "fixed", text: "", tone: "", toneFormula: "" })}
-				><Plus size={14} />Badge</button
+				onclick={() => (model.badge = emptyBadge(model))}><Plus size={14} />Badge</button
 			>
 		{/if}
 		<button
 			type="button"
 			class="abt-btn abt-btn--sm"
-			onclick={() => model.notes.push({ slot: emptySlot(), text: "" })}
-			><Plus size={14} />Note</button
+			onclick={() => model.notes.push(emptyNote(model))}><Plus size={14} />Note</button
 		>
 		{#each KINDS.filter((k) => k.kind !== "meter" || !meter) as option (option.kind)}
 			<button type="button" class="abt-btn abt-btn--sm" onclick={() => addPart(option.kind)}
@@ -636,6 +854,9 @@
 		flex: 1;
 		min-width: 120px; /* raw: a field stays wide enough to type in */
 	}
+	.spacer {
+		flex: 1;
+	}
 	.name {
 		width: 110px; /* raw: a short name */
 		border-color: transparent;
@@ -645,6 +866,9 @@
 	}
 	.short {
 		width: 72px; /* raw: a percent or an amount */
+	}
+	.amount {
+		width: 120px; /* raw: a money amount */
 	}
 	.total {
 		display: flex;
@@ -663,8 +887,36 @@
 		border: 1px dashed var(--abt-ink-5);
 		color: var(--abt-muted);
 	}
+	.add-select {
+		border-style: dashed;
+		background-color: transparent;
+		color: var(--abt-muted);
+	}
 	.builder :global(.abt-input::placeholder) {
 		color: var(--abt-subtle);
+	}
+	.pick {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--abt-space-2);
+		height: var(--abt-control-h-sm);
+		padding: 0 var(--abt-space-2) 0 var(--abt-space-3);
+		border-radius: var(--abt-radius-sm);
+		background: var(--abt-fill);
+		font-size: var(--abt-text-base);
+	}
+	.pick button {
+		display: grid;
+		place-items: center;
+		padding: var(--abt-space-1);
+		border: 0;
+		border-radius: var(--abt-radius-sm);
+		background: none;
+		color: var(--abt-muted);
+		cursor: pointer;
+	}
+	.pick button:hover {
+		background: var(--abt-fill-hover);
 	}
 	.adds {
 		display: flex;
@@ -682,9 +934,15 @@
 	}
 	.band {
 		display: grid;
-		grid-template-columns: max-content 64px minmax(0, 1fr); /* raw: the longest band name */
+		grid-template-columns: max-content 64px 72px minmax(
+				0,
+				1fr
+			); /* raw: a level name, then a threshold */
 		align-items: center;
 		gap: var(--abt-space-3);
+	}
+	.two .band {
+		grid-template-columns: max-content 64px minmax(0, 1fr); /* raw: a level name */
 	}
 	.dot {
 		width: 8px; /* raw: a status dot */
