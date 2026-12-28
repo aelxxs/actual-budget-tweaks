@@ -151,6 +151,8 @@ export const PRIVACY_COPY = `${PRIVACY_WRAPPER} > div[aria-hidden="true"]`;
 
 /** Dashboards and single reports alike. */
 export const REPORTS_PAGE = byTestId("reports-page");
+/** A dashboard's widget grid, which stays a moment after the URL moves on to one of its reports. */
+export const REPORTS_OVERVIEW = byTestId("reports-overview");
 /** Each settings card list, one per settings page in newer Actual. */
 export const SETTINGS = byTestId("settings");
 export const SCHEDULE_EDITOR = byTestId("schedule-edit-modal");
@@ -222,7 +224,7 @@ export const PAGE_ANCHORS: Record<string, Record<string, string>> = {
 		CLEARED_CELL,
 		SELECT_CELL,
 	},
-	"/reports": { REPORTS_PAGE, MAIN },
+	"/reports": { REPORTS_PAGE, REPORTS_OVERVIEW, MAIN },
 	"/schedules": { TABLE },
 	"/payees": { TABLE },
 	"/rules": { TABLE },

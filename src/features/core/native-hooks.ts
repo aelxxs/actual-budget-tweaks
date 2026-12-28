@@ -9,6 +9,7 @@ import {
 	HELP_BUTTON,
 	MAIN,
 	PAGE_COLUMN,
+	REPORTS_OVERVIEW,
 	REPORTS_PAGE,
 	ROW,
 	SETTINGS,
@@ -104,7 +105,9 @@ export const nativeHooks = {
 				column.dataset.abtPage = page;
 			}
 			const reports = document.querySelector(REPORTS_PAGE);
-			const dashboard = !!reports && DASHBOARD_PATH.test(pathOf(reports, path));
+			const dashboard =
+				!!reports &&
+				(DASHBOARD_PATH.test(pathOf(reports, path)) || !!reports.querySelector(REPORTS_OVERVIEW));
 			if (reports && reports.hasAttribute("data-abt-reports-dashboard") !== dashboard) {
 				reports.toggleAttribute("data-abt-reports-dashboard", dashboard);
 			}
