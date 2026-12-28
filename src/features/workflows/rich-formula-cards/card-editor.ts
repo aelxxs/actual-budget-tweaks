@@ -9,6 +9,7 @@ const HIDDEN_ATTR = "data-abt-formula-hidden";
 const PANEL_ATTR = "data-abt-formula-builder";
 const GROWS_ATTR = "data-abt-formula-grows";
 const COLUMN_ATTR = "data-abt-formula-column";
+const ROW_ATTR = "data-abt-formula-row";
 const PINNED_ATTR = "data-abt-formula-pinned";
 const QUERIES_ATTR = "data-abt-formula-queries";
 /** Actual's top bar, which stays at the top of the page as it scrolls. */
@@ -58,11 +59,19 @@ export const CARD_EDITOR_CSS = `
 	[${COLUMN_ATTR}] > * {
 		flex-shrink: 0 !important;
 	}
-	/* Grows with its queries too, so both columns scroll with the page. */
+	/* The row holding both columns grows with them, so the query list has room to stick in. */
+	[${ROW_ATTR}] {
+		flex: none !important;
+		height: auto !important;
+	}
+	/* Stays in view under the top bar beside the Builder; a long list scrolls on its own. */
 	[${QUERIES_ATTR}] {
 		flex: 0 0 clamp(340px, 38%, 480px); /* raw: about Actual's own width for the list */
 		align-self: flex-start !important;
-		overflow: visible !important;
+		position: sticky;
+		top: var(--abt-formula-pin-top, 0px);
+		max-height: calc(100vh - var(--abt-formula-pin-top, 0px));
+		overflow-y: auto !important;
 	}
 	/* The result stays in view, under the top bar, while the Builder's fields scroll under it. */
 	[${PINNED_ATTR}] {
@@ -73,13 +82,25 @@ export const CARD_EDITOR_CSS = `
 	}
 `;
 
+/** The page's left column, the first ancestor laid out in a row beside the query list. */
+function pageColumn(holder: HTMLElement): HTMLElement | null {
+	for (let node = holder.parentElement; node?.parentElement; node = node.parentElement) {
+		const row = getComputedStyle(node.parentElement);
+		if (row.display === "flex" && row.flexDirection === "row" && node.nextElementSibling) {
+			return node;
+		}
+	}
+	return null;
+}
+
 /** Adds the Builder above a saved formula card's own editor. */
 export function startCardEditor(): () => void {
 	let open: {
 		editor: HTMLElement;
 		holder: HTMLElement;
 		result: HTMLElement | null;
-		queries: Element | null;
+		column: HTMLElement | null;
+		queries: HTMLElement | null;
 		panel: Mounted;
 	} | null = null;
 
@@ -88,9 +109,11 @@ export function startCardEditor(): () => void {
 		open?.result?.removeAttribute(PINNED_ATTR);
 		open?.result?.style.removeProperty("--abt-formula-pin-top");
 		open?.queries?.removeAttribute(QUERIES_ATTR);
+		open?.queries?.style.removeProperty("--abt-formula-pin-top");
 		open?.holder.removeAttribute(HIDDEN_ATTR);
 		open?.holder.parentElement?.removeAttribute(GROWS_ATTR);
-		open?.holder.parentElement?.parentElement?.removeAttribute(COLUMN_ATTR);
+		open?.column?.removeAttribute(COLUMN_ATTR);
+		open?.column?.parentElement?.removeAttribute(ROW_ATTR);
 		open = null;
 	};
 
@@ -112,14 +135,15 @@ export function startCardEditor(): () => void {
 		if (!widgetId || !editor || !content || !holder) {
 			return;
 		}
-		// Actual's column: the title switch, the result, then the formula's own area.
-		const column = holder.parentElement?.parentElement;
+		const column = pageColumn(holder);
 		const result = (holder.parentElement?.previousElementSibling as HTMLElement | null) ?? null;
 		// Beside the column, Actual's Query Definitions list.
-		const queries = column?.nextElementSibling ?? null;
+		const queries = (column?.nextElementSibling as HTMLElement | null) ?? null;
 		queries?.setAttribute(QUERIES_ATTR, "");
 		const bar = document.querySelector<HTMLElement>(TOP_BAR);
-		result?.style.setProperty("--abt-formula-pin-top", `${bar?.offsetHeight ?? 0}px`);
+		const pinTop = `${bar?.offsetHeight ?? 0}px`;
+		result?.style.setProperty("--abt-formula-pin-top", pinTop);
+		queries?.style.setProperty("--abt-formula-pin-top", pinTop);
 		formulaPage.queries = queryNames();
 		const panel = mountToNodeWithReturn(CardEditor, {
 			content,
@@ -130,10 +154,11 @@ export function startCardEditor(): () => void {
 			},
 		});
 		holder.parentElement?.setAttribute(GROWS_ATTR, "");
-		holder.parentElement?.parentElement?.setAttribute(COLUMN_ATTR, "");
+		column?.setAttribute(COLUMN_ATTR, "");
+		column?.parentElement?.setAttribute(ROW_ATTR, "");
 		panel.node.setAttribute(PANEL_ATTR, "");
 		holder.before(panel.node);
-		open = { editor, holder, result, queries, panel };
+		open = { editor, holder, result, column, queries, panel };
 	});
 
 	return () => {
