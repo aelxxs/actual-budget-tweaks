@@ -52,7 +52,7 @@
 
 {#if open}
 	<Dialog title="Add payees" {busy} onClose={() => (open = false)}>
-		<label class="ap abt-stack">
+		<label class="ap abt-dialog__body abt-stack">
 			<span class="ap__hint">One name per line. Names already in the list are skipped.</span>
 			<!-- svelte-ignore a11y_autofocus -->
 			<textarea
@@ -88,8 +88,6 @@
 <style>
 	.ap {
 		gap: var(--abt-space-3);
-		width: 360px; /* raw: the dialog's width */
-		max-width: 100%;
 	}
 	.ap__hint,
 	.ap__skipped {
@@ -100,6 +98,7 @@
 		margin-right: auto;
 	}
 	.ap__names {
+		width: 100%;
 		height: auto;
 		padding: var(--abt-space-2) var(--abt-space-3);
 		resize: vertical;
