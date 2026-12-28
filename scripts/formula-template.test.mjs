@@ -89,6 +89,7 @@ const {
 	emptyNote,
 	emptyPart,
 	derivedNames,
+	normalize,
 	unreadable,
 } = builder.namespace;
 
@@ -253,7 +254,7 @@ test("an emergency fund card needs no formulas", () => {
 
 test("a query source totals or counts, and its categories' goal can be the target", () => {
 	const model = newModel();
-	model.value.source = { kind: "query", accounts: [], query: "food", count: true };
+	model.value.source = { ...model.value.source, kind: "query", query: "food", count: true };
 	model.value.slot.format = "number";
 	model.value.tone = "";
 	model.target = { kind: "goal", amount: "", query: "food", expr: "" };
@@ -261,6 +262,98 @@ test("a query source totals or counts, and its categories' goal can be the targe
 	model.value.source.count = false;
 	model.badge = { mode: "percent", text: "", tone: "", toneFormula: "" };
 	assert.match(writeModel(model), /BUDGET_QUERY\("goal", QUERY_EXTRACT_CATEGORIES\("food"\)/);
+});
+
+test("modifiers, comparison and milestones need no formulas", () => {
+	const model = newModel();
+	model.value.source = { ...model.value.source, kind: "query", query: "interest" };
+	model.value.modifier = { kind: "divide", divisor: "6" };
+	model.value.slot = { expr: "", format: "number", digits: "0" };
+	model.value.tone = "";
+	model.value.suffix = "free lattes";
+	assert.equal(
+		writeModel(model),
+		'value: {IF((6) = 0, 0, (QUERY("interest")) / (6)) | number 0} | free lattes',
+	);
+	model.value.modifier.kind = "perDay";
+	assert.match(
+		writeModel(model),
+		/DAYS\(MIN\(TODAY\(\), EOMONTH\(DATE\(VALUE\(LEFT\(QUERY_EXTRACT_TIMEFRAME_END\("interest"\)/,
+	);
+
+	model.value.modifier.kind = "none";
+	model.value.suffix = "";
+	model.compare = { query: "last", prorate: false };
+	model.badge = { mode: "previous", text: "", tone: "", toneFormula: "" };
+	model.notes = [{ preset: "previous", slot: { expr: "", format: "", digits: "" }, text: "" }];
+	assert.deepEqual(writeModel(model).split("\n").slice(1), [
+		'badge: {IF((QUERY("last")) = 0, "", FIXED((QUERY("interest")) / (QUERY("last")) * 100, 0) & "% of last period")}',
+		'note: {(QUERY("last")) | number 0} last period',
+	]);
+	model.compare.prorate = true;
+	assert.match(writeModel(model), /\(QUERY\("last"\)\) \* \(DAY\(TODAY\(\)\) \/ DAY\(EOMONTH/);
+
+	const road = newModel();
+	road.value.source.accounts = ["Brokerage"];
+	road.value.tone = "";
+	road.badge = { mode: "next", text: "", tone: "", toneFormula: "" };
+	road.parts.push({
+		...emptyPart("bar", road),
+		ticks: [
+			{ text: "$500k", at: "500000" },
+			{ text: "$250k", at: "250000" },
+		],
+	});
+	assert.equal(
+		writeModel(road).split("\n")[1],
+		'badge: {IF((IF((BALANCE_OF("Brokerage")) < 250000, 250000, IF((BALANCE_OF("Brokerage")) < 500000, 500000, ""))) = "", "Every milestone reached", "Next: " & FORMATCURRENCY((IF((BALANCE_OF("Brokerage")) < 250000, 250000, IF((BALANCE_OF("Brokerage")) < 500000, 500000, "")))))}',
+	);
+});
+
+test("a split's parts can be accounts, and the value their total or one part's share", () => {
+	const model = newModel();
+	model.value.tone = "";
+	model.value.slot.format = "percent";
+	const split = emptyPart("split", model);
+	split.parts[0] = {
+		...split.parts[0],
+		label: "RSUs",
+		source: { ...split.parts[0].source, accounts: ["RSU"] },
+	};
+	split.parts[1] = {
+		...split.parts[1],
+		label: "Rest",
+		source: { ...split.parts[1].source, accounts: ["A", "B"] },
+	};
+	model.parts.push(split);
+	model.value.source = { ...model.value.source, kind: "share", part: 0 };
+	assert.deepEqual(writeModel(model).split("\n"), [
+		'value: {IF(((BALANCE_OF("RSU")) + (BALANCE_OF("A") + BALANCE_OF("B"))) = 0, 0, (BALANCE_OF("RSU")) / ((BALANCE_OF("RSU")) + (BALANCE_OF("A") + BALANCE_OF("B")))) | percent}',
+		'split: RSUs {BALANCE_OF("RSU") | money} | Rest {BALANCE_OF("A") + BALANCE_OF("B") | money}',
+	]);
+	model.value.source.kind = "split";
+	model.value.slot.format = "money";
+	assert.equal(
+		writeModel(model).split("\n")[0],
+		'value: {(BALANCE_OF("RSU")) + (BALANCE_OF("A") + BALANCE_OF("B")) | money}',
+	);
+});
+
+test("a form saved before newer fields existed reads with their defaults", () => {
+	const saved = emptyModel();
+	delete saved.compare;
+	delete saved.value.modifier;
+	saved.value.source = { kind: "accounts", accounts: ["A"], query: "", count: false };
+	saved.parts.push({
+		kind: "split",
+		parts: [{ label: "x", amount: { expr: "1", format: "", digits: "" } }],
+	});
+	const model = normalize(saved);
+	assert.equal(model.compare.query, "");
+	assert.equal(model.value.modifier.kind, "none");
+	assert.equal(model.value.source.combine, "none");
+	assert.equal(model.parts[0].parts[0].source.kind, "custom");
+	assert.equal(writeModel(model), 'value: {BALANCE_OF("A")}');
 });
 
 test("named values work inside text braces", () => {

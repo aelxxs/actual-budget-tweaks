@@ -2,7 +2,7 @@
 	import { onDestroy } from "svelte";
 	import { readCode, writeCode } from "./code-editor";
 	import { compileTemplate, decompileFormula } from "./template";
-	import { type Model, emptyModel, newModel, readModel, unreadable, writeModel } from "./builder";
+	import { type Model, newModel, normalize, readModel, unreadable, writeModel } from "./builder";
 	import { loadForm, saveForm } from "./forms";
 	import { formulaPage } from "./page.svelte";
 	import Builder from "./Builder.svelte";
@@ -47,7 +47,7 @@
 	// svelte-ignore state_referenced_locally
 	void loadForm(widgetId, initialCode).then((saved) => {
 		if (saved) {
-			form = { ...emptyModel(), ...saved };
+			form = normalize(saved);
 			written = JSON.stringify($state.snapshot(form));
 			mode = "builder";
 		}

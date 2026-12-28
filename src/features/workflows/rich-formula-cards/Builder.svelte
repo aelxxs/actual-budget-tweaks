@@ -17,7 +17,7 @@
 		emptyBadge,
 		emptyNote,
 		emptyPart,
-		emptySlot,
+		emptySplitPart,
 		hasTarget,
 	} from "./builder";
 	import ExprField from "./ExprField.svelte";
@@ -72,21 +72,42 @@
 		.then((rows) => (accounts = rows.filter((a) => !a.closed && !a.tombstone).map((a) => a.name)))
 		.catch(() => {});
 
-	const sourceChoice = $derived(
-		model.value.source.kind === "query"
-			? `query:${model.value.source.query}`
-			: model.value.source.kind,
-	);
-	function pickSource(choice: string) {
-		const source = model.value.source;
+	const available = $derived(derivedNames(model));
+	const split = $derived(model.parts.find((p) => p.kind === "split"));
+	const source = $derived(model.value.source);
+
+	type Pickable = { kind: string; accounts: string[]; query: string; count: boolean };
+	const choiceOf = (s: Pickable & { part?: number }) =>
+		s.kind === "query" ? `query:${s.query}` : s.kind === "share" ? `share:${s.part}` : s.kind;
+	function pickInto(s: Pickable & { part?: number }, choice: string) {
 		if (choice.startsWith("query:")) {
-			source.kind = "query";
-			source.query = choice.slice("query:".length);
+			s.kind = "query";
+			s.query = choice.slice("query:".length);
+		} else if (choice.startsWith("share:")) {
+			s.kind = "share";
+			s.part = Number(choice.slice("share:".length));
 		} else {
-			source.kind = choice as "accounts" | "custom";
+			s.kind = choice;
 		}
-		if (source.kind !== "custom" && model.value.slot.format === "text") {
-			model.value.slot.format = "money";
+	}
+	function pickSource(choice: string) {
+		pickInto(source, choice);
+		const slot = model.value.slot;
+		if (source.kind === "share") {
+			slot.format = "percent";
+		} else if (source.kind !== "custom" && (slot.format === "text" || slot.format === "percent")) {
+			slot.format = "money";
+		}
+		if (source.kind !== "query" && model.value.modifier.kind === "perDay") {
+			model.value.modifier.kind = "none";
+		}
+	}
+	function pickModifier(kind: Model["value"]["modifier"]["kind"]) {
+		model.value.modifier.kind = kind;
+		if (kind === "percent") {
+			model.value.slot.format = "percent";
+		} else if (model.value.slot.format === "percent" && source.kind !== "share") {
+			model.value.slot.format = kind === "divide" ? "number" : "money";
 		}
 	}
 	function pickTarget(kind: Model["target"]["kind"]) {
@@ -244,6 +265,51 @@
 	/>
 {/snippet}
 
+{#snippet basicPicker(picked: Pickable, label: string)}
+	{#if picked.kind === "query"}
+		<select class="abt-input" aria-label="{label} from the query" bind:value={picked.count}>
+			<option value={false}>Total</option>
+			<option value={true}>Count of transactions</option>
+		</select>
+	{:else if picked.kind === "accounts"}
+		{#each picked.accounts as name, i (name)}
+			<span class="pick"
+				>{name}<button
+					type="button"
+					aria-label="Remove {name} from {label.toLowerCase()}"
+					onclick={() => picked.accounts.splice(i, 1)}><X size={12} /></button
+				></span
+			>
+		{/each}
+		<select
+			class="abt-input add-select"
+			aria-label="Add an account to {label.toLowerCase()}"
+			value=""
+			onchange={(e) => {
+				if (e.currentTarget.value) {
+					picked.accounts.push(e.currentTarget.value);
+				}
+				e.currentTarget.value = "";
+			}}
+		>
+			<option value="" disabled>{picked.accounts.length ? "+ Account" : "Pick an account"}</option>
+			{#each accounts.filter((a) => !picked.accounts.includes(a)) as name (name)}
+				<option value={name}>{name}</option>
+			{/each}
+		</select>
+	{/if}
+{/snippet}
+
+{#snippet kindOptions(custom: boolean)}
+	<option value="accounts">Account balance</option>
+	{#each queries as name (name)}
+		<option value="query:{name}">Query: {name}</option>
+	{/each}
+	{#if custom}
+		<option value="custom">Custom formula…</option>
+	{/if}
+{/snippet}
+
 {#snippet needs(what: string)}
 	<span class="hint">Needs {what}</span>
 {/snippet}
@@ -291,71 +357,88 @@
 					<select
 						class="abt-input"
 						aria-label="Value source"
-						value={sourceChoice}
+						value={choiceOf(source)}
 						onchange={(e) => pickSource(e.currentTarget.value)}
 					>
-						<option value="accounts">Account balance</option>
-						{#each queries as name (name)}
-							<option value="query:{name}">Query: {name}</option>
-						{/each}
+						{@render kindOptions(false)}
+						{#if split}
+							<option value="split">Total of the split</option>
+							{#each split.parts as piece, j (j)}
+								<option value="share:{j}">Share of {piece.label.trim() || `part ${j + 1}`}</option>
+							{/each}
+						{/if}
 						<option value="custom">Custom formula…</option>
 					</select>
-					{#if model.value.source.kind === "query"}
-						<select
-							class="abt-input"
-							aria-label="Value from the query"
-							bind:value={model.value.source.count}
-						>
-							<option value={false}>Total</option>
-							<option value={true}>Count of transactions</option>
-						</select>
-					{/if}
-					{#if model.value.source.kind !== "custom"}
+					{#if source.kind !== "custom"}
 						{@render slotField(model.value.slot, "Value", "", false)}
 					{/if}
 				</div>
-				{#if model.value.source.kind === "accounts"}
+				{#if source.kind === "accounts" || source.kind === "query"}
 					<div class="row">
-						{#each model.value.source.accounts as name, i (name)}
-							<span class="pick"
-								>{name}<button
-									type="button"
-									aria-label="Remove {name}"
-									onclick={() => model.value.source.accounts.splice(i, 1)}><X size={12} /></button
-								></span
-							>
-						{/each}
-						<select
-							class="abt-input add-select"
-							aria-label="Add an account"
-							value=""
-							onchange={(e) => {
-								if (e.currentTarget.value) {
-									model.value.source.accounts.push(e.currentTarget.value);
-								}
-								e.currentTarget.value = "";
-							}}
-						>
-							<option value="" disabled
-								>{model.value.source.accounts.length ? "+ Account" : "Pick an account"}</option
-							>
-							{#each accounts.filter((a) => !model.value.source.accounts.includes(a)) as name (name)}
-								<option value={name}>{name}</option>
-							{/each}
-						</select>
+						{@render basicPicker(source, "Value")}
 					</div>
-				{:else if model.value.source.kind === "custom"}
+					{#if source.combine === "none"}
+						<div class="row">
+							{@render add("Minus or divided by", () => (source.combine = "minus"))}
+						</div>
+					{:else}
+						<div class="row">
+							<select class="abt-input" aria-label="Combine with" bind:value={source.combine}>
+								<option value="minus">Minus</option>
+								<option value="divide">Divided by</option>
+							</select>
+							<select
+								class="abt-input"
+								aria-label="Second source"
+								value={choiceOf(source.other)}
+								onchange={(e) => pickInto(source.other, e.currentTarget.value)}
+							>
+								{@render kindOptions(false)}
+							</select>
+							{@render basicPicker(source.other, "Second source")}
+							<span class="spacer"></span>
+							{@render remove("Remove the second source", () => (source.combine = "none"))}
+						</div>
+					{/if}
+				{:else if source.kind === "custom"}
 					<div class="row">
 						{@render slotField(model.value.slot, "Value", 'e.g. QUERY("spend")')}
 					</div>
+				{:else if !split}
+					{@render needs("a split")}
 				{/if}
 				<div class="row">
+					<select
+						class="abt-input"
+						aria-label="Value shown as"
+						value={model.value.modifier.kind}
+						onchange={(e) =>
+							pickModifier(e.currentTarget.value as Model["value"]["modifier"]["kind"])}
+					>
+						<option value="none">As it is</option>
+						<option value="perDay" disabled={source.kind !== "query"}>Per day</option>
+						<option value="percent" disabled={!target}>Percent of the target</option>
+						<option value="divide">Divided by an amount</option>
+					</select>
+					{#if model.value.modifier.kind === "divide"}
+						<input
+							class="abt-input amount"
+							aria-label="Divide the value by"
+							placeholder="e.g. 6.00"
+							inputmode="decimal"
+							bind:value={model.value.modifier.divisor}
+						/>
+					{:else if model.value.modifier.kind === "perDay" && source.kind !== "query"}
+						{@render needs("a query")}
+					{:else if model.value.modifier.kind === "percent" && !target}
+						{@render needs("a target")}
+					{/if}
 					{@render optional(
 						() => model.value.suffix,
 						(text) => (model.value.suffix = text),
 						"suffix",
 						"Label",
-						"Optional, e.g. / day",
+						"Optional, e.g. free lattes",
 					)}
 				</div>
 			</div>
@@ -399,6 +482,26 @@
 					/>
 				{/if}
 			</div>
+
+			{#if source.kind === "query"}
+				<span class="field">Compare</span>
+				<div class="row">
+					<select class="abt-input" aria-label="Compare with" bind:value={model.compare.query}>
+						<option value="">None</option>
+						{#each queries.filter((q) => q !== source.query) as name (name)}
+							<option value={name}>Query: {name}</option>
+						{/each}
+					</select>
+					{#if model.compare.query}
+						<label class="check"
+							><input type="checkbox" bind:checked={model.compare.prorate} />Up to the same day of
+							the month (an estimate)</label
+						>
+					{:else if queries.length < 2}
+						<span class="hint">Add a query for the other period, such as last month</span>
+					{/if}
+				</div>
+			{/if}
 
 			<span class="field top">Status</span>
 			<div class="stack">
@@ -480,10 +583,15 @@
 					<div class="row">
 						<select class="abt-input" aria-label="Note {i + 1}" bind:value={note.preset}>
 							<option value="remaining" disabled={!target}>Left to the target</option>
+							<option value="previous" disabled={!available.includes("previous")}
+								>Last period</option
+							>
 							<option value="custom">Custom</option>
 						</select>
 						{#if note.preset === "remaining" && !target}
 							{@render needs("a target")}
+						{:else if note.preset === "previous" && !available.includes("previous")}
+							{@render needs("a comparison")}
 						{/if}
 						<span class="spacer"></span>
 						{@render remove(`Remove note ${i + 1}`, () => model.notes.splice(i, 1))}
@@ -562,10 +670,18 @@
 					<select class="abt-input" aria-label="Badge" bind:value={badge.mode}>
 						<option value="percent" disabled={!target}>Percent of the target</option>
 						<option value="status" disabled={status.kind === "none"}>Status name</option>
+						<option value="previous" disabled={!available.includes("previous")}
+							>Compared with last period</option
+						>
+						<option value="next" disabled={!available.includes("next")}>Next milestone</option>
 						<option value="custom">Custom</option>
 					</select>
 					{#if badge.mode === "percent" && !target}
 						{@render needs("a target")}
+					{:else if badge.mode === "previous" && !available.includes("previous")}
+						{@render needs("a comparison")}
+					{:else if badge.mode === "next" && !available.includes("next")}
+						{@render needs("a bar with ticks")}
 					{:else if badge.mode === "status" && status.kind === "none"}
 						{@render needs("a status")}
 					{:else if badge.mode === "status"}
@@ -739,22 +855,42 @@
 					</div>
 				{:else}
 					{#each part.parts as piece, j (j)}
-						<span class="field">Part {j + 1}</span>
-						<div class="row">
-							<input
-								class="abt-input short"
-								aria-label="Part {j + 1} label"
-								placeholder="e.g. Needs"
-								bind:value={piece.label}
-							/>
-							{@render slotField(piece.amount, `Part ${j + 1} amount`, 'e.g. QUERY("needs")')}
-							{#if part.parts.length > 2}
-								{@render remove(`Remove part ${j + 1}`, () => part.parts.splice(j, 1))}
-							{/if}
+						<span class="field top">Part {j + 1}</span>
+						<div class="stack">
+							<div class="row">
+								<input
+									class="abt-input short"
+									aria-label="Part {j + 1} label"
+									placeholder="e.g. Needs"
+									bind:value={piece.label}
+								/>
+								<select
+									class="abt-input"
+									aria-label="Part {j + 1} source"
+									value={choiceOf(piece.source)}
+									onchange={(e) => pickInto(piece.source, e.currentTarget.value)}
+								>
+									{@render kindOptions(true)}
+								</select>
+								{#if piece.source.kind !== "custom"}
+									{@render slotField(piece.amount, `Part ${j + 1} amount`, "", false)}
+								{/if}
+								<span class="spacer"></span>
+								{#if part.parts.length > 2}
+									{@render remove(`Remove part ${j + 1}`, () => part.parts.splice(j, 1))}
+								{/if}
+							</div>
+							<div class="row">
+								{#if piece.source.kind === "custom"}
+									{@render slotField(piece.amount, `Part ${j + 1} amount`, 'e.g. QUERY("needs")')}
+								{:else}
+									{@render basicPicker(piece.source, `Part ${j + 1}`)}
+								{/if}
+							</div>
 						</div>
 					{/each}
 					<span></span>
-					{@render add("Part", () => part.parts.push({ label: "", amount: emptySlot() }))}
+					{@render add("Part", () => part.parts.push(emptySplitPart()))}
 				{/if}
 			</div>
 		</section>
@@ -856,6 +992,13 @@
 	}
 	.spacer {
 		flex: 1;
+	}
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--abt-space-2);
+		color: var(--abt-muted);
+		font-size: var(--abt-text-base);
 	}
 	.name {
 		width: 110px; /* raw: a short name */

@@ -27,13 +27,39 @@ export interface Named {
 	expr: string;
 }
 
-/** Where the value comes from; "custom" is the value slot's own formula. */
-export interface Source {
-	kind: "custom" | "accounts" | "query";
+/** Account balances summed, or a query's total or count. */
+export interface Basic {
+	kind: "accounts" | "query";
 	accounts: string[];
 	query: string;
 	/** For a query: count its transactions instead of totalling them. */
 	count: boolean;
+}
+
+/**
+ * Where the value comes from. "custom" is the value slot's own formula, "split" sums the split's
+ * parts, and "share" is one part's share of them.
+ */
+export interface Source extends Omit<Basic, "kind"> {
+	kind: "custom" | "accounts" | "query" | "split" | "share";
+	/** For "share": the split part, by position. */
+	part: number;
+	/** Takes a second source away from the first, or divides by it. */
+	combine: "none" | "minus" | "divide";
+	other: Basic;
+}
+
+/** How the value is shown: per day of its query's period, as a share of the target, or divided. */
+export interface Modifier {
+	kind: "none" | "perDay" | "percent" | "divide";
+	divisor: string;
+}
+
+/** The same figure from another query, such as last month's, as `previous`. */
+export interface Compare {
+	query: string;
+	/** Scales the other period to how far into this month today is. */
+	prorate: boolean;
 }
 
 /** What the value is measured against. "goal" is the budget goal of a query's categories. */
@@ -87,19 +113,29 @@ export type Part =
 	/** Its bands are the status thresholds, in the units of what it measures. */
 	| { kind: "meter"; preset: "value" | "custom"; measure: string; from: string; to: string }
 	| { kind: "dots"; tone: Tone; toneFormula: string; filled: string; total: string }
-	| { kind: "split"; parts: { label: string; amount: Slot }[] };
+	| { kind: "split"; parts: SplitPart[] };
 
-/** "percent" is the value as a share of the target; "status" names the status level. */
+/** A split part's amount comes from its source, or from `amount` when the source is custom. */
+export interface SplitPart {
+	label: string;
+	source: Source;
+	amount: Slot;
+}
+
+/**
+ * "percent" is the value as a share of the target, "status" names the status level, "previous"
+ * compares with the other period, and "next" names the next milestone.
+ */
 export interface Badge {
-	mode: "custom" | "percent" | "status";
+	mode: "custom" | "percent" | "status" | "previous" | "next";
 	text: string;
 	tone: Tone;
 	toneFormula: string;
 }
 
 export interface Note {
-	/** "remaining" is what's left to reach the target, or that it's reached. */
-	preset: "remaining" | "custom";
+	/** "remaining" is what's left to reach the target, or that it's reached; "previous" the other period. */
+	preset: "remaining" | "previous" | "custom";
 	slot: Slot;
 	text: string;
 }
@@ -111,8 +147,16 @@ export interface Model {
 	version: number;
 	values: Named[];
 	icon: string;
-	value: { source: Source; slot: Slot; tone: Tone; toneFormula: string; suffix: string };
+	value: {
+		source: Source;
+		modifier: Modifier;
+		slot: Slot;
+		tone: Tone;
+		toneFormula: string;
+		suffix: string;
+	};
 	target: Target;
+	compare: Compare;
 	status: Status;
 	badge: Badge | null;
 	notes: Note[];
@@ -120,7 +164,15 @@ export interface Model {
 }
 
 /** Names the card defines from its value, target and status, usable in any field. */
-export const DERIVED = ["value", "target", "remaining", "progress", "status"] as const;
+export const DERIVED = [
+	"value",
+	"target",
+	"remaining",
+	"progress",
+	"status",
+	"previous",
+	"next",
+] as const;
 
 const TONES = ["good", "warn", "bad", "neutral"];
 const FORMATS = ["money", "number", "percent"];
@@ -129,7 +181,14 @@ export const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export const emptySlot = (): Slot => ({ expr: "", format: "", digits: "" });
 
-const emptySource = (): Source => ({ kind: "custom", accounts: [], query: "", count: false });
+const emptyBasic = (): Basic => ({ kind: "accounts", accounts: [], query: "", count: false });
+export const emptySource = (kind: Source["kind"] = "custom"): Source => ({
+	...emptyBasic(),
+	kind,
+	part: 0,
+	combine: "none",
+	other: emptyBasic(),
+});
 const emptyTarget = (): Target => ({ kind: "none", amount: "", query: "", expr: "" });
 export const emptyStatus = (): Status => ({
 	kind: "none",
@@ -145,12 +204,52 @@ export function emptyModel(): Model {
 		version: MODEL_VERSION,
 		values: [],
 		icon: "",
-		value: { source: emptySource(), slot: emptySlot(), tone: "", toneFormula: "", suffix: "" },
+		value: {
+			source: emptySource(),
+			modifier: { kind: "none", divisor: "" },
+			slot: emptySlot(),
+			tone: "",
+			toneFormula: "",
+			suffix: "",
+		},
 		target: emptyTarget(),
+		compare: { query: "", prorate: false },
 		status: emptyStatus(),
 		badge: null,
 		notes: [],
 		parts: [],
+	};
+}
+
+/** A saved form with the fields added since it was saved filled in. */
+export function normalize(saved: Model): Model {
+	const base = emptyModel();
+	const source = (s?: Partial<Source>): Source => ({
+		...emptySource(),
+		...s,
+		other: { ...emptyBasic(), ...s?.other },
+	});
+	return {
+		...base,
+		...saved,
+		value: {
+			...base.value,
+			...saved.value,
+			source: source(saved.value?.source),
+			modifier: { ...base.value.modifier, ...saved.value?.modifier },
+		},
+		target: { ...base.target, ...saved.target },
+		compare: { ...base.compare, ...saved.compare },
+		status: {
+			...base.status,
+			...saved.status,
+			names: { ...base.status.names, ...saved.status?.names },
+		},
+		parts: (saved.parts ?? []).map((part) =>
+			part.kind === "split"
+				? { ...part, parts: part.parts.map((p) => ({ ...p, source: source(p.source) })) }
+				: part,
+		),
 	};
 }
 
@@ -197,12 +296,15 @@ export function emptyPart(kind: Part["kind"], model?: Model): Part {
 	}
 	return {
 		kind,
-		parts: [
-			{ label: "", amount: emptySlot() },
-			{ label: "", amount: emptySlot() },
-		],
+		parts: [emptySplitPart(!!model), emptySplitPart(!!model)],
 	};
 }
+
+export const emptySplitPart = (fresh = true): SplitPart => ({
+	label: "",
+	source: emptySource(fresh ? "accounts" : "custom"),
+	amount: { ...emptySlot(), format: fresh ? "money" : "" },
+});
 
 /** Splits at top-level separators, past {braces} and the strings inside them. */
 function split(text: string, separator: RegExp): string[] {
@@ -460,7 +562,7 @@ function readPart(key: string, text: string, model: Model): Part | string {
 	const parts = pipes(text).map((part) => {
 		const pieces = split(part, /\s/).filter(Boolean);
 		const amount = pieces.pop() ?? "";
-		return { label: pieces.join(" "), amount: readSlot(amount) };
+		return { label: pieces.join(" "), source: emptySource(), amount: readSlot(amount) };
 	});
 	return parts.length >= 2 ? { kind: "split", parts } : "The split needs at least two parts.";
 }
@@ -541,9 +643,7 @@ export function unreadable(template: string): string | null {
 
 const quote = (text: string) => `"${text.replaceAll('"', '""')}"`;
 
-/** The value's formula from its source, before its format. */
-function sourceExpr(model: Model, defs: Map<string, string>): string {
-	const { source, slot } = model.value;
+function basicExpr(source: Omit<Basic, "kind"> & { kind: string }): string {
 	if (source.kind === "accounts") {
 		return source.accounts.map((name) => `BALANCE_OF(${quote(name)})`).join(" + ");
 	}
@@ -551,8 +651,96 @@ function sourceExpr(model: Model, defs: Map<string, string>): string {
 		const fn = source.count ? "QUERY_COUNT" : "QUERY";
 		return source.query ? `${fn}(${quote(source.query)})` : "";
 	}
-	return slot.expr.trim() && slot.format !== "text" ? substitute(slot.expr.trim(), defs) : "";
+	return "";
 }
+
+const divide = (a: string, b: string) => `IF((${b}) = 0, 0, (${a}) / (${b}))`;
+
+/** A split part's amount, before its format. */
+function partExpr(part: SplitPart, defs: Map<string, string>): string {
+	if (part.source.kind === "custom") {
+		const { expr, format } = part.amount;
+		return expr.trim() && format !== "text" ? substitute(expr.trim(), defs) : "";
+	}
+	return basicExpr(part.source);
+}
+
+type Split = Extract<Part, { kind: "split" }>;
+const splitOf = (model: Model) => model.parts.find((p): p is Split => p.kind === "split");
+
+/** The value's formula from its source, before its modifier and format. */
+function sourceExpr(model: Model, defs: Map<string, string>): string {
+	const { source, slot } = model.value;
+	if (source.kind === "custom") {
+		return slot.expr.trim() && slot.format !== "text" ? substitute(slot.expr.trim(), defs) : "";
+	}
+	if (source.kind === "split" || source.kind === "share") {
+		const amounts = (splitOf(model)?.parts ?? []).map((p) => partExpr(p, defs));
+		if (!amounts.length || amounts.some((a) => !a)) {
+			return "";
+		}
+		const total = amounts.map((a) => `(${a})`).join(" + ");
+		const part = amounts[source.part];
+		return source.kind === "split" ? total : part ? divide(part, total) : "";
+	}
+	const first = basicExpr(source);
+	const other = source.combine === "none" ? "" : basicExpr(source.other);
+	if (!first || !other) {
+		return first;
+	}
+	return source.combine === "minus" ? `(${first}) - (${other})` : divide(first, other);
+}
+
+const monthStart = (month: string) =>
+	`DATE(VALUE(LEFT(${month}, 4)), VALUE(MID(${month}, 6, 2)), 1)`;
+
+/** The days of a query's period so far: up to today, or the whole period once it's over. */
+function daysOf(query: string): string {
+	const q = quote(query);
+	const start = monthStart(`QUERY_EXTRACT_TIMEFRAME_START(${q})`);
+	const end = `EOMONTH(${monthStart(`QUERY_EXTRACT_TIMEFRAME_END(${q})`)}, 0)`;
+	return `(DAYS(MIN(TODAY(), ${end}), ${start}) + 1)`;
+}
+
+/** A source's figure as the value's modifier shows it; `query` sets the period for per day. */
+function modified(
+	model: Model,
+	raw: string,
+	query: string,
+	target: string,
+	defs: Map<string, string>,
+): string {
+	const { modifier } = model.value;
+	if (modifier.kind === "perDay") {
+		return query ? divide(raw, daysOf(query)) : "";
+	}
+	if (modifier.kind === "percent") {
+		return target ? divide(raw, target) : "";
+	}
+	if (modifier.kind === "divide") {
+		return modifier.divisor.trim() ? divide(raw, term(modifier.divisor, 1, defs)) : "";
+	}
+	return raw;
+}
+
+/** The value as the template formats it, as in `FORMATCURRENCY(x)`. */
+function formatted(expr: string, slot: Slot): string {
+	if (slot.format === "money") {
+		return `FORMATCURRENCY(${expr})`;
+	}
+	if (slot.format === "number") {
+		return slot.digits ? `FORMATNUMBER(${expr}, ${slot.digits})` : `FORMATNUMBER(${expr})`;
+	}
+	if (slot.format === "percent") {
+		return `FIXED((${expr}) * 100, ${slot.digits || 0}) & "%"`;
+	}
+	return expr;
+}
+
+const formatSuffix = (slot: Slot) =>
+	slot.format && slot.format !== "text"
+		? ` | ${slot.format}${slot.digits ? ` ${slot.digits}` : ""}`
+		: "";
 
 function targetExpr(model: Model, defs: Map<string, string>): string {
 	const { target } = model;
@@ -609,24 +797,69 @@ function statusFormula(
 /** The named values with the card's own (value, target, remaining, progress, status) added. */
 function cardDefinitions(model: Model): Map<string, string> {
 	const defs = definitions(model.values);
-	const value = sourceExpr(model, defs);
+	const { source, modifier } = model.value;
+	const raw = sourceExpr(model, defs);
 	const target = targetExpr(model, defs);
+	const period = source.kind === "query" ? source.query : "";
+	const value = raw && modified(model, raw, period, target, defs);
+	// A value shown as a share of its target still measures progress in its own units.
+	const measured = modifier.kind === "percent" ? raw : value;
 	if (value) {
 		defs.set("value", value);
 	}
 	if (target) {
 		defs.set("target", target);
 	}
-	if (value && target) {
-		defs.set("remaining", `MAX((${target}) - (${value}), 0)`);
-		// Empty rather than an error when there's no target to divide by.
-		defs.set("progress", `IF((${target}) = 0, 0, (${value}) / (${target}))`);
+	if (measured && target) {
+		defs.set("remaining", `MAX((${target}) - (${measured}), 0)`);
+		defs.set("progress", divide(measured, target));
+	}
+	const { compare } = model;
+	if (value && source.kind === "query" && compare.query) {
+		const other = basicExpr({ ...source, query: compare.query });
+		const previous = modified(model, other, compare.query, target, defs);
+		const scale = "(DAY(TODAY()) / DAY(EOMONTH(TODAY(), 0)))";
+		if (previous) {
+			defs.set("previous", compare.prorate ? `(${previous}) * ${scale}` : previous);
+		}
+	}
+	const next = nextMilestone(model, defs);
+	if (next) {
+		defs.set("next", next);
 	}
 	const status = statusFormula(model, defs, (level) => quote(toneOf(level)));
 	if (status) {
 		defs.set("status", status);
 	}
 	return defs;
+}
+
+/** The first milestone past the value, from the first bar's ticks; empty once past them all. */
+function nextMilestone(model: Model, defs: Map<string, string>): string | null {
+	const value = defs.get("value");
+	const bar = model.parts.find((p) => p.kind === "bar" && p.ticks.some((t) => t.at.trim()));
+	if (!value || bar?.kind !== "bar") {
+		return null;
+	}
+	const target = defs.get("target");
+	const progress = bar.preset === "progress";
+	if (progress && !target) {
+		return null;
+	}
+	const at = (text: string) => {
+		const n = term(text, 0, defs);
+		return progress ? `(${n}) * (${target})` : n;
+	};
+	const ticks = bar.ticks
+		.filter((t) => t.at.trim())
+		.map((t) => ({ at: t.at, n: unitNumber(t.at) }));
+	if (ticks.every((t) => t.n !== null)) {
+		ticks.sort((a, b) => a.n! - b.n!);
+	}
+	return ticks.reduceRight(
+		(rest, tick) => `IF((${value}) < ${at(tick.at)}, ${at(tick.at)}, ${rest})`,
+		'""',
+	);
 }
 
 /** The card's own names that have a formula, for the fields that can use them. */
@@ -706,9 +939,13 @@ function writePart(part: Part, model: Model, defs: Map<string, string>): string 
 		return filled && total ? `dots: ${withTone(part, `${filled} ${total}`, defs)}` : null;
 	}
 	const parts = part.parts
-		.map((p) =>
-			[fillBraces(p.label.trim(), defs), writeSlot(p.amount, defs)].filter(Boolean).join(" "),
-		)
+		.map((p) => {
+			const amount =
+				p.source.kind === "custom"
+					? writeSlot(p.amount, defs)
+					: writeSlot({ ...p.amount, expr: basicExpr(p.source) }, new Map());
+			return [fillBraces(p.label.trim(), defs), amount].filter(Boolean).join(" ");
+		})
 		.filter(Boolean);
 	return parts.length >= 2 ? `split: ${parts.join(" | ")}` : null;
 }
@@ -724,6 +961,18 @@ function writeBadge(model: Model, defs: Map<string, string>): string | null {
 			? `badge: ${withTone(badge, fillBraces("{progress | percent} of goal", defs), defs)}`
 			: null;
 	}
+	if (badge?.mode === "previous") {
+		const value = defs.get("value");
+		const previous = defs.get("previous");
+		const text = `{IF((${previous}) = 0, "", FIXED((${value}) / (${previous}) * 100, 0) & "% of last period")}`;
+		return value && previous ? `badge: ${withTone(badge, text, defs)}` : null;
+	}
+	if (badge?.mode === "next") {
+		const next = defs.get("next");
+		const shown = formatted(`(${next})`, model.value.slot);
+		const text = `{IF((${next}) = "", "Every milestone reached", "Next: " & ${shown})}`;
+		return next ? `badge: ${withTone(badge, text, defs)}` : null;
+	}
 	if (badge?.mode === "status") {
 		const { names } = model.status;
 		const formula = statusFormula(model, defs, (level) =>
@@ -734,7 +983,12 @@ function writeBadge(model: Model, defs: Map<string, string>): string | null {
 	return null;
 }
 
-function writeNote(note: Note, defs: Map<string, string>): string {
+function writeNote(note: Note, model: Model, defs: Map<string, string>): string {
+	if (note.preset === "previous") {
+		return defs.has("previous")
+			? fillBraces(`{previous${formatSuffix(model.value.slot)}} last period`, defs)
+			: "";
+	}
 	if (note.preset === "remaining") {
 		const value = defs.get("value");
 		const target = defs.get("target");
@@ -749,24 +1003,24 @@ function writeNote(note: Note, defs: Map<string, string>): string {
 export function writeModel(model: Model): string {
 	const defs = cardDefinitions(model);
 	const slot = model.value.slot;
-	const value =
-		model.value.source.kind === "custom"
-			? writeSlot(slot, defs)
-			: writeSlot(
-					{
-						...slot,
-						expr: sourceExpr(model, defs),
-						format: slot.format === "text" ? "" : slot.format,
-					},
-					new Map(),
-				);
+	const plain = model.value.source.kind === "custom" && model.value.modifier.kind === "none";
+	const value = plain
+		? writeSlot(slot, defs)
+		: writeSlot(
+				{
+					...slot,
+					expr: defs.get("value") ?? "",
+					format: slot.format === "text" ? "" : slot.format,
+				},
+				new Map(),
+			);
 	const suffix = fillBraces(model.value.suffix.trim(), defs);
 	return [
 		model.icon.trim() && `icon: ${model.icon.trim()}`,
 		value && `value: ${withTone(model.value, suffix ? `${value} | ${suffix}` : value, defs)}`,
 		writeBadge(model, defs),
 		...model.notes
-			.map((note) => writeNote(note, defs))
+			.map((note) => writeNote(note, model, defs))
 			.filter(Boolean)
 			.map((note) => `note: ${note}`),
 		...model.parts.map((part) => writePart(part, model, defs)),
