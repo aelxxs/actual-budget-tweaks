@@ -10,6 +10,7 @@ const PANEL_ATTR = "data-abt-formula-builder";
 const GROWS_ATTR = "data-abt-formula-grows";
 const COLUMN_ATTR = "data-abt-formula-column";
 const ROW_ATTR = "data-abt-formula-row";
+const STACK_ATTR = "data-abt-formula-stack";
 const PINNED_ATTR = "data-abt-formula-pinned";
 const QUERIES_ATTR = "data-abt-formula-queries";
 /** Actual's top bar, which stays at the top of the page as it scrolls. */
@@ -64,6 +65,10 @@ export const CARD_EDITOR_CSS = `
 		flex: none !important;
 		height: auto !important;
 	}
+	/* The page's title and Save button above the row keep their height too. */
+	[${STACK_ATTR}] > * {
+		flex-shrink: 0 !important;
+	}
 	/* Stays in view under the top bar beside the Builder; a long list scrolls on its own. */
 	[${QUERIES_ATTR}] {
 		flex: 0 0 clamp(340px, 38%, 480px); /* raw: about Actual's own width for the list */
@@ -114,6 +119,7 @@ export function startCardEditor(): () => void {
 		open?.holder.parentElement?.removeAttribute(GROWS_ATTR);
 		open?.column?.removeAttribute(COLUMN_ATTR);
 		open?.column?.parentElement?.removeAttribute(ROW_ATTR);
+		open?.column?.parentElement?.parentElement?.removeAttribute(STACK_ATTR);
 		open = null;
 	};
 
@@ -156,6 +162,7 @@ export function startCardEditor(): () => void {
 		holder.parentElement?.setAttribute(GROWS_ATTR, "");
 		column?.setAttribute(COLUMN_ATTR, "");
 		column?.parentElement?.setAttribute(ROW_ATTR, "");
+		column?.parentElement?.parentElement?.setAttribute(STACK_ATTR, "");
 		panel.node.setAttribute(PANEL_ATTR, "");
 		holder.before(panel.node);
 		open = { editor, holder, result, column, queries, panel };
