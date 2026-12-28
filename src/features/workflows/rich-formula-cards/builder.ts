@@ -25,6 +25,8 @@ export interface Slot {
 export interface Named {
 	name: string;
 	expr: string;
+	/** A template marks the values it expects you to change, such as an hourly wage. */
+	edit?: boolean;
 }
 
 /** Account balances summed, or a query's total or count. */
@@ -411,6 +413,11 @@ function definitions(values: Named[]): Map<string, string> {
 
 /** Template text with named values put in place inside each {formula | format}. */
 function fillBraces(text: string, defs: Map<string, string>): string {
+	return mapBraces(text, (expr) => substitute(expr, defs));
+}
+
+/** Template text with `fn` applied to the formula inside each {formula | format}. */
+function mapBraces(text: string, fn: (expr: string) => string): string {
 	let out = "";
 	let i = 0;
 	while (i < text.length) {
@@ -420,10 +427,208 @@ function fillBraces(text: string, defs: Map<string, string>): string {
 			continue;
 		}
 		const [expr, ...format] = split(text.slice(i + 1, i + end), /\|/);
-		out += `{${[substitute(expr, defs), ...format].join(" | ")}}`;
+		out += `{${[fn(expr), ...format].join(" | ")}}`;
 		i += end + 1;
 	}
 	return out;
+}
+
+/** The formulas inside a template text's braces. */
+function bracedExprs(text: string): string[] {
+	const found: string[] = [];
+	mapBraces(text, (expr) => {
+		found.push(expr);
+		return expr;
+	});
+	return found;
+}
+
+/** A field of the form that holds a formula, or template text with formulas in braces. */
+export interface Field {
+	label: string;
+	text: boolean;
+	get: () => string;
+	set: (value: string) => void;
+}
+
+/** Every field in the form a formula can sit in, named as the Builder shows it. */
+export function fields(model: Model): Field[] {
+	const out: Field[] = [];
+	const add = <T>(label: string, owner: T, key: keyof T & string, text = false) => {
+		out.push({
+			label,
+			text,
+			get: () => String(owner[key] ?? ""),
+			set: (value) => ((owner as Record<string, unknown>)[key] = value),
+		});
+	};
+	for (const value of model.values) {
+		add(`Named value ${value.name || "(unnamed)"}`, value, "expr");
+	}
+	add("Value", model.value.slot, "expr", model.value.slot.format === "text");
+	add("Value label", model.value, "suffix", true);
+	add("Value color", model.value, "toneFormula");
+	add("Divided by", model.value.modifier, "divisor");
+	add("Target", model.target, "expr");
+	add("Warning threshold", model.status, "warn");
+	add("Bad threshold", model.status, "bad");
+	model.notes.forEach((note, i) => {
+		add(`Note ${i + 1}`, note.slot, "expr", note.slot.format === "text");
+		add(`Note ${i + 1} text`, note, "text", true);
+	});
+	if (model.badge) {
+		add("Badge", model.badge, "text", true);
+		add("Badge color", model.badge, "toneFormula");
+	}
+	for (const part of model.parts) {
+		const name = part.kind[0].toUpperCase() + part.kind.slice(1);
+		if (part.kind === "bar") {
+			add("Bar fill", part, "fill");
+			add("Bar color", part, "toneFormula");
+			add("Bar range", part, "from");
+			add("Bar range", part, "to");
+			add("Bar label", part, "start", true);
+			add("Bar label", part, "end", true);
+			part.ticks.forEach((tick) => {
+				add("Bar tick", tick, "at");
+				add("Bar tick", tick, "text", true);
+			});
+		} else if (part.kind === "meter") {
+			add("Meter", part, "measure");
+			add("Meter range", part, "from");
+			add("Meter range", part, "to");
+		} else if (part.kind === "dots") {
+			add("Dots", part, "filled");
+			add("Dots", part, "total");
+			add("Dots color", part, "toneFormula");
+		} else {
+			part.parts.forEach((piece, i) => {
+				add(`${name} part ${i + 1}`, piece.amount, "expr", piece.amount.format === "text");
+				add(`${name} part ${i + 1} label`, piece, "label", true);
+			});
+		}
+	}
+	return out;
+}
+
+/** The formulas a field holds: itself, or for template text the ones in its braces. */
+const exprsOf = (field: Field) => (field.text ? bracedExprs(field.get()) : [field.get()]);
+
+/** A field's text with `fn` applied to each formula in it. */
+function mapField(field: Field, fn: (expr: string) => string) {
+	const value = field.get();
+	const next = field.text ? mapBraces(value, fn) : fn(value);
+	if (next !== value) {
+		field.set(next);
+	}
+}
+
+/**
+ * Each spot outside strings where `needle` starts, standing alone: not inside a longer name or
+ * number, and for a name, not a function's.
+ */
+function spots(expr: string, needle: string): number[] {
+	const found: number[] = [];
+	const word = /^[A-Za-z_]\w*$/.test(needle);
+	let quoted = false;
+	for (let i = 0; i < expr.length; i++) {
+		if (!quoted && expr.startsWith(needle, i)) {
+			const before = expr[i - 1] ?? "";
+			const after = expr.slice(i + needle.length);
+			const alone = !/[\w.]/.test(before) && !/^[\w.]/.test(after);
+			if (alone && !(word && /^\s*\(/.test(after))) {
+				found.push(i);
+				i += needle.length - 1;
+				continue;
+			}
+		}
+		if (expr[i] === '"') {
+			quoted = !quoted;
+		}
+	}
+	return found;
+}
+
+function replaceAll(expr: string, needle: string, by: string): string {
+	let out = expr;
+	for (const at of spots(expr, needle).reverse()) {
+		out = out.slice(0, at) + by + out.slice(at + needle.length);
+	}
+	return out;
+}
+
+/** Where a named value is used, by field label. */
+export function usesOf(model: Model, name: string): string[] {
+	const labels = fields(model)
+		.filter((field) => exprsOf(field).some((expr) => spots(expr, name).length))
+		.map((field) => field.label);
+	return [...new Set(labels)];
+}
+
+/** Gives a named value a new name everywhere it's used. */
+export function renameValue(model: Model, from: string, to: string): void {
+	if (!NAME.test(from) || !NAME.test(to) || from === to) {
+		return;
+	}
+	for (const field of fields(model)) {
+		mapField(field, (expr) => replaceAll(expr, from, to));
+	}
+}
+
+const REPEATABLE =
+	/(?:QUERY_COUNT|QUERY|BALANCE_OF)\("(?:[^"]|"")*"\)|(?<![\w.])\d{3,}(?:\.\d+)?(?![\w.])/g;
+
+/** Calls and amounts that sit in two or more fields, most used first, with how many fields. */
+export function repeats(model: Model): { expr: string; count: number }[] {
+	const counts = new Map<string, number>();
+	for (const field of fields(model)) {
+		const seen = new Set<string>();
+		for (const expr of exprsOf(field)) {
+			for (const match of expr.matchAll(REPEATABLE)) {
+				if (spots(expr, match[0]).length) {
+					seen.add(match[0]);
+				}
+			}
+		}
+		for (const expr of seen) {
+			counts.set(expr, (counts.get(expr) ?? 0) + 1);
+		}
+	}
+	return [...counts]
+		.filter(([, count]) => count >= 2)
+		.map(([expr, count]) => ({ expr, count }))
+		.sort((a, b) => b.count - a.count);
+}
+
+/** A free name for a repeated call or amount: `emergencyFund` for BALANCE_OF("Emergency Fund"). */
+function nameFor(model: Model, expr: string): string {
+	const arg = expr.match(/"((?:[^"]|"")*)"/)?.[1] ?? "";
+	const words = arg.split(/[^A-Za-z0-9]+/).filter(Boolean);
+	let base = words.length
+		? words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w.toLowerCase())).join("")
+		: "amount";
+	if (/^\d/.test(base)) {
+		base = `n${base}`;
+	}
+	if (expr.startsWith("QUERY_COUNT")) {
+		base += "Count";
+	}
+	const taken = new Set([...model.values.map((v) => v.name.trim()), ...DERIVED]);
+	let name = base;
+	for (let n = 2; taken.has(name); n++) {
+		name = `${base}${n}`;
+	}
+	return name;
+}
+
+/** Names a repeated call or amount and puts the name in its place everywhere; gives the name. */
+export function extract(model: Model, expr: string): string {
+	const name = nameFor(model, expr);
+	for (const field of fields(model)) {
+		mapField(field, (e) => replaceAll(e, expr, name));
+	}
+	model.values.unshift({ name, expr });
+	return name;
 }
 
 function readSlot(text: string): Slot {

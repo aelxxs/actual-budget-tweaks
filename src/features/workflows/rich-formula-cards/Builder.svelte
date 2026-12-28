@@ -14,6 +14,10 @@
 		DERIVED,
 		NAME,
 		derivedNames,
+		extract,
+		renameValue,
+		repeats,
+		usesOf,
 		emptyBadge,
 		emptyNote,
 		emptyPart,
@@ -137,6 +141,24 @@
 		),
 	);
 	const higher = $derived(status.better !== "lower");
+
+	const repeated = $derived(repeats(model).slice(0, 3));
+	/** A named value's name when its field was focused, so a rename can follow it everywhere. */
+	let renaming = "";
+	/** Why a named value can't be removed yet. */
+	let blocked = $state<{ index: number; uses: string[] } | null>(null);
+	function removeValue(index: number) {
+		const name = model.values[index].name.trim();
+		const uses = NAME.test(name) ? usesOf(model, name) : [];
+		if (uses.length) {
+			blocked = { index, uses };
+			return;
+		}
+		blocked = null;
+		model.values.splice(index, 1);
+	}
+	const list = (items: string[]) =>
+		items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
 
 	/** Optional fields show as a dashed chip until they're opened or hold text. */
 	const opened = new SvelteSet<string>();
@@ -315,6 +337,21 @@
 {/snippet}
 
 <div class="builder">
+	{#each repeated as repeat (repeat.expr)}
+		<div class="suggest">
+			<code>{repeat.expr}</code>
+			<span class="hint">is in {repeat.count} places. Name it once to change it in one spot.</span>
+			<span class="spacer"></span>
+			<button
+				type="button"
+				class="abt-btn abt-btn--sm"
+				onclick={() => {
+					extract(model, repeat.expr);
+					blocked = null;
+				}}>Name it</button
+			>
+		</div>
+	{/each}
 	{#if model.values.length}
 		<section class="sec">
 			<header>
@@ -322,7 +359,7 @@
 				<span class="hint">Name a formula once, then use it in any field</span>
 			</header>
 			{#each model.values as value, i (i)}
-				<div class="row">
+				<div class="row" class:edit={value.edit}>
 					<input
 						class="abt-input name"
 						class:is-invalid={!!value.name.trim() && (!NAME.test(value.name.trim()) || taken(i))}
@@ -330,6 +367,11 @@
 						placeholder="name"
 						spellcheck="false"
 						bind:value={value.name}
+						onfocus={() => (renaming = value.name.trim())}
+						onchange={() => {
+							renameValue(model, renaming, value.name.trim());
+							renaming = value.name.trim();
+						}}
 					/>
 					<span class="word">=</span>
 					<ExprField
@@ -339,8 +381,16 @@
 						names={namesBefore(i)}
 						{queries}
 					/>
-					{@render remove(`Remove value ${i + 1}`, () => model.values.splice(i, 1))}
+					{@render remove(`Remove value ${i + 1}`, () => removeValue(i))}
 				</div>
+				{#if value.edit}
+					<span class="hint edit-hint">Change this to your own</span>
+				{/if}
+				{#if blocked?.index === i}
+					<span class="hint blocked"
+						>Used in {list(blocked.uses)}. Take it out there first, then remove it.</span
+					>
+				{/if}
 			{/each}
 			{@render add("Named value", () => model.values.push({ name: "", expr: "" }))}
 		</section>
@@ -992,6 +1042,29 @@
 	}
 	.spacer {
 		flex: 1;
+	}
+	.suggest {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--abt-space-3);
+		padding: var(--abt-space-3) var(--abt-space-4);
+		border: 1px solid var(--abt-accent-3);
+		border-radius: var(--abt-radius);
+		background: var(--abt-accent-1);
+	}
+	.suggest code {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace; /* raw: code */
+		font-size: var(--abt-text-base);
+	}
+	.edit .name {
+		box-shadow: 0 0 0 1px var(--abt-accent-4);
+	}
+	.edit-hint {
+		color: var(--abt-accent-text);
+	}
+	.blocked {
+		color: var(--color-errorText);
 	}
 	.check {
 		display: inline-flex;

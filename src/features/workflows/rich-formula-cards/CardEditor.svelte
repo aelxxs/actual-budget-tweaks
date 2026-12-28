@@ -6,6 +6,7 @@
 	import { loadForm, saveForm } from "./forms";
 	import { formulaPage } from "./page.svelte";
 	import Builder from "./Builder.svelte";
+	import { TEMPLATES, type Template, missingQueries } from "./templates";
 
 	type Mode = "builder" | "formula";
 
@@ -77,6 +78,13 @@
 		mode = next;
 	}
 
+	let choosing = $state(false);
+	function useTemplate(template: Template) {
+		form = template.build();
+		mode = "builder";
+		choosing = false;
+	}
+
 	function compile(model: Model) {
 		clearTimeout(timer);
 		timer = setTimeout(() => {
@@ -111,14 +119,45 @@
 </script>
 
 <div class="editor">
-	<div class="abt-seg abt-seg--sm" role="group" aria-label="Edit as">
-		<button type="button" aria-pressed={mode === "builder"} onclick={() => pick("builder")}
-			>Builder</button
-		>
-		<button type="button" aria-pressed={mode === "formula"} onclick={() => pick("formula")}
-			>Formula</button
+	<div class="bar">
+		<div class="abt-seg abt-seg--sm" role="group" aria-label="Edit as">
+			<button type="button" aria-pressed={mode === "builder"} onclick={() => pick("builder")}
+				>Builder</button
+			>
+			<button type="button" aria-pressed={mode === "formula"} onclick={() => pick("formula")}
+				>Formula</button
+			>
+		</div>
+		<button
+			type="button"
+			class="abt-btn abt-btn--sm abt-btn--ghost"
+			aria-expanded={choosing}
+			onclick={() => (choosing = !choosing)}>Templates</button
 		>
 	</div>
+	{#if choosing}
+		<div class="templates">
+			<p class="hint">
+				A template replaces the card you're editing. Nothing is kept until you save the widget.
+			</p>
+			<div class="gallery">
+				{#each TEMPLATES as template (template.name)}
+					{@const missing = missingQueries(template, formulaPage.queries)}
+					<button type="button" class="template" onclick={() => useTemplate(template)}>
+						<span class="name">{template.name}</span>
+						<span class="hint">{template.description}</span>
+						{#if missing.length}
+							<span class="hint warn"
+								>Needs {missing.length > 1 ? "queries" : "a query"} named {missing.join(
+									" and ",
+								)}</span
+							>
+						{/if}
+					</button>
+				{/each}
+			</div>
+		</div>
+	{/if}
 	{#if mode === "builder" && loaded}
 		{#if form}
 			<Builder model={form} queries={formulaPage.queries} />
@@ -152,5 +191,45 @@
 	}
 	.hint.error {
 		color: var(--color-errorText);
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: var(--abt-space-3);
+	}
+	.templates {
+		display: flex;
+		flex-direction: column;
+		align-self: stretch;
+		gap: var(--abt-space-3);
+	}
+	.gallery {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); /* raw: a template card */
+		gap: var(--abt-space-3);
+	}
+	.template {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--abt-space-2);
+		padding: var(--abt-space-4);
+		border: 1px solid var(--color-tableBorder);
+		border-radius: var(--abt-radius);
+		background: var(--color-tableBackground);
+		color: var(--abt-ink);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.template:hover {
+		border-color: var(--abt-accent-4);
+	}
+	.name {
+		font-size: var(--abt-text-md);
+		font-weight: 600;
+	}
+	.hint.warn {
+		color: var(--color-warningText);
 	}
 </style>

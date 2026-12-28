@@ -90,6 +90,10 @@ const {
 	emptyPart,
 	derivedNames,
 	normalize,
+	usesOf,
+	renameValue,
+	repeats,
+	extract,
 	unreadable,
 } = builder.namespace;
 
@@ -400,4 +404,45 @@ test("a card the builder can't hold says which part", () => {
 	assert.match(unreadable("meter: nope 0.1"), /meter needs/);
 	assert.match(unreadable("split: only {1}"), /at least two parts/);
 	assert.equal(unreadable("value: {1}"), null);
+});
+
+test("a repeated call or amount can be named once, and every use takes the name", () => {
+	const model = emptyModel();
+	model.value.slot.expr = 'BALANCE_OF("Emergency Fund")';
+	model.badge = {
+		mode: "custom",
+		text: '{BALANCE_OF("Emergency Fund") / 25000 | percent} of goal',
+		tone: "formula",
+		toneFormula: 'IF(BALANCE_OF("Emergency Fund") >= 25000, "good", "neutral")',
+	};
+	model.notes.push({
+		preset: "custom",
+		slot: { expr: "25000 - 1", format: "", digits: "" },
+		text: "",
+	});
+	// A string that only mentions it doesn't count.
+	model.value.suffix = '{"BALANCE_OF(""Emergency Fund"")"}';
+	assert.deepEqual(repeats(model), [
+		{ expr: 'BALANCE_OF("Emergency Fund")', count: 3 },
+		{ expr: "25000", count: 3 },
+	]);
+	assert.equal(extract(model, 'BALANCE_OF("Emergency Fund")'), "emergencyFund");
+	assert.equal(extract(model, "25000"), "amount");
+	assert.equal(model.value.slot.expr, "emergencyFund");
+	assert.equal(model.badge.text, "{emergencyFund / amount | percent} of goal");
+	assert.equal(model.badge.toneFormula, 'IF(emergencyFund >= amount, "good", "neutral")');
+	assert.equal(model.notes[0].slot.expr, "amount - 1");
+	assert.deepEqual(
+		model.values.map((v) => v.name),
+		["amount", "emergencyFund"],
+	);
+	assert.deepEqual(repeats(model), []);
+
+	renameValue(model, "amount", "goal");
+	assert.equal(model.badge.text, "{emergencyFund / goal | percent} of goal");
+	assert.deepEqual(usesOf(model, "goal"), ["Note 1", "Badge", "Badge color"]);
+	// A function of the same name and a longer name stay as they are.
+	model.value.slot.expr = "goal(1) + goals + goal";
+	renameValue(model, "goal", "target2");
+	assert.equal(model.value.slot.expr, "goal(1) + goals + target2");
 });
