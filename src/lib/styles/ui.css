@@ -552,7 +552,7 @@ select.abt-input,
 select.abt-select-arrow {
 	--abt-caret: var(--abt-muted);
 	appearance: none;
-	padding-right: calc(var(--abt-space-3) + 14px);
+	padding-right: calc(var(--abt-space-3) + 20px);
 	background-image:
 		linear-gradient(
 			45deg,
