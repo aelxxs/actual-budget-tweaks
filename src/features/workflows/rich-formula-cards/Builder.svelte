@@ -13,6 +13,7 @@
 		emptySlot,
 		meterBadge,
 	} from "./builder";
+	import { SvelteSet } from "svelte/reactivity";
 	import ExprField from "./ExprField.svelte";
 
 	/** `model` is the form's state, which the caller writes out as it changes. */
@@ -72,6 +73,10 @@
 		),
 	);
 	const higher = $derived(meter?.better !== "lower");
+
+	/** Optional fields show as a dashed chip until they're opened or hold text. */
+	const opened = new SvelteSet<string>();
+	const focusNow = (node: HTMLElement) => node.focus();
 </script>
 
 {#snippet slotField(slot: Slot, label: string, placeholder: string)}
@@ -157,51 +162,63 @@
 	>
 {/snippet}
 
+{#snippet optional(
+	get: () => string,
+	set: (text: string) => void,
+	id: string,
+	label: string,
+	placeholder: string,
+)}
+	{#if get() || opened.has(id)}
+		<input
+			class="abt-input grow"
+			aria-label={label}
+			{placeholder}
+			bind:value={get, set}
+			use:focusNow
+			onblur={() => opened.delete(id)}
+		/>
+	{:else}
+		{@render add(label, () => opened.add(id))}
+	{/if}
+{/snippet}
+
 {#snippet dot(tone: Tone)}
 	<span class="dot" data-tone={tone}></span>
 {/snippet}
 
 <div class="builder">
-	<section class="sec">
-		<header>
-			<h4>Values</h4>
-			{#if model.values.length}
+	{#if model.values.length}
+		<section class="sec">
+			<header>
+				<h4>Named values</h4>
 				<span class="hint">Name a formula once, then use it in any field</span>
-			{:else}
-				<button
-					type="button"
-					class="abt-btn abt-btn--sm abt-btn--ghost add"
-					title="Name a formula once, then use it in any field"
-					onclick={() => model.values.push({ name: "", expr: "" })}
-					><Plus size={14} />Add value</button
-				>
-			{/if}
-		</header>
-		{#each model.values as value, i (i)}
-			<div class="row">
-				<input
-					class="abt-input name"
-					class:is-invalid={!!value.name.trim() && (!NAME.test(value.name.trim()) || duplicate(i))}
-					aria-label="Value {i + 1} name"
-					placeholder="name"
-					spellcheck="false"
-					bind:value={value.name}
-				/>
-				<span class="word">=</span>
-				<ExprField
-					bind:value={value.expr}
-					label="Value {i + 1} formula"
-					placeholder="QUERY(&quot;income&quot;) - QUERY(&quot;spend&quot;)"
-					names={namesBefore(i)}
-					{queries}
-				/>
-				{@render remove(`Remove value ${i + 1}`, () => model.values.splice(i, 1))}
-			</div>
-		{/each}
-		{#if model.values.length}
-			{@render add("Add value", () => model.values.push({ name: "", expr: "" }))}
-		{/if}
-	</section>
+			</header>
+			{#each model.values as value, i (i)}
+				<div class="row">
+					<input
+						class="abt-input name"
+						class:is-invalid={!!value.name.trim() &&
+							(!NAME.test(value.name.trim()) || duplicate(i))}
+						aria-label="Value {i + 1} name"
+						placeholder="name"
+						spellcheck="false"
+						bind:value={value.name}
+					/>
+					<span class="word">=</span>
+					<ExprField
+						bind:value={value.expr}
+						label="Value {i + 1} formula"
+						placeholder="e.g. QUERY(&quot;income&quot;) - QUERY(&quot;spend&quot;)"
+						names={namesBefore(i)}
+						{queries}
+					/>
+					{@render remove(`Remove value ${i + 1}`, () => model.values.splice(i, 1))}
+				</div>
+			{/each}
+			{@render add("Named value", () => model.values.push({ name: "", expr: "" }))}
+		</section>
+	{/if}
 
 	<section class="sec">
 		<header>
@@ -210,37 +227,33 @@
 		<div class="fields">
 			<span class="field">Value</span>
 			<div class="row">
-				{@render slotField(model.value.slot, "Value", 'QUERY("spend")')}
+				{@render slotField(model.value.slot, "Value", 'e.g. QUERY("spend")')}
+				{@render optional(
+					() => model.value.suffix,
+					(text) => (model.value.suffix = text),
+					"suffix",
+					"Label",
+					"Optional, e.g. / day",
+				)}
 			</div>
 
-			<span class="field">Label</span>
-			<input
-				class="abt-input"
-				aria-label="Label after the value"
-				placeholder="After the value, like / day"
-				bind:value={model.value.suffix}
-			/>
-
-			<span class="field">Color</span>
+			<span class="field">Style</span>
 			<div class="row">
-				{@render colorField(model.value, "Value", meter ? "From meter" : "Default")}
-			</div>
-
-			<span class="field">Icon</span>
-			<div class="row">
-				<button
-					type="button"
-					class="abt-btn abt-btn--sm"
-					aria-expanded={picking}
-					onclick={() => (picking = !picking)}
-				>
-					{#if glyph}<GlyphIcon {glyph} size={16} />{glyph.name}{:else}None{/if}
-				</button>
-				{#if model.icon}
+				{#if glyph}
+					<button
+						type="button"
+						class="abt-btn abt-btn--sm"
+						aria-label="Icon: {glyph.name}"
+						aria-expanded={picking}
+						onclick={() => (picking = !picking)}><GlyphIcon {glyph} size={16} />{glyph.name}</button
+					>
 					{@render remove("Remove icon", () => {
 						model.icon = "";
 					})}
+				{:else}
+					{@render add("Icon", () => (picking = !picking))}
 				{/if}
+				{@render colorField(model.value, "Value", meter ? "Color from meter" : "Default color")}
 			</div>
 			{#if picking}
 				<div class="glyphs">
@@ -272,13 +285,13 @@
 				<span class="field top">Note</span>
 				<div class="stack">
 					<div class="row">
-						{@render slotField(note.slot, `Note ${i + 1} amount`, "Optional formula")}
+						{@render slotField(note.slot, `Note ${i + 1} amount`, 'Optional, e.g. QUERY("saved")')}
 						{@render remove(`Remove note ${i + 1}`, () => model.notes.splice(i, 1))}
 					</div>
 					<input
 						class="abt-input"
 						aria-label="Note {i + 1} text"
-						placeholder="Text after it, like saved through last month"
+						placeholder="Optional, e.g. saved through last month"
 						bind:value={note.text}
 					/>
 				</div>
@@ -343,11 +356,11 @@
 					<input
 						class="abt-input"
 						aria-label="Badge"
-						placeholder="Text, with formulas in braces"
+						placeholder="e.g. {'{'}saved / goal | percent} of goal"
 						bind:value={badge.text}
 					/>
 					<div class="row">
-						{@render colorField(badge, "Badge", meter ? "From meter" : "Neutral")}
+						{@render colorField(badge, "Badge", meter ? "Color from meter" : "Neutral color")}
 					</div>
 				</div>
 			{/if}
@@ -367,7 +380,7 @@
 						<ExprField
 							bind:value={part.measure}
 							label="Meter value"
-							placeholder="rate"
+							placeholder="e.g. rate"
 							{names}
 							{queries}
 						/>
@@ -404,14 +417,20 @@
 
 					<span class="field">Bad</span>
 					<div class="row">
-						{@render dot("bad")}
-						<span class="word">{higher ? "below" : "from"}</span>
-						<input
-							class="abt-input short"
-							aria-label="Bad threshold"
-							placeholder="Optional"
-							bind:value={part.bad}
-						/>
+						{#if part.bad || opened.has(`meter-${i}-bad`)}
+							{@render dot("bad")}
+							<span class="word">{higher ? "below" : "from"}</span>
+							<input
+								class="abt-input short"
+								aria-label="Bad threshold"
+								placeholder={higher ? "10%" : "90%"}
+								bind:value={part.bad}
+								use:focusNow
+								onblur={() => opened.delete(`meter-${i}-bad`)}
+							/>
+						{:else}
+							{@render add("Bad level", () => opened.add(`meter-${i}-bad`))}
+						{/if}
 					</div>
 				{:else if part.kind === "bar"}
 					<span class="field">Fill</span>
@@ -419,7 +438,7 @@
 						<ExprField
 							bind:value={part.fill}
 							label="Bar fill"
-							placeholder="QUERY(&quot;spend&quot;)"
+							placeholder="e.g. QUERY(&quot;spend&quot;)"
 							{names}
 							{queries}
 						/>
@@ -434,18 +453,20 @@
 					<span class="field top">Labels</span>
 					<div class="stack">
 						<div class="row">
-							<input
-								class="abt-input grow"
-								aria-label="Start label"
-								placeholder="At the start"
-								bind:value={part.start}
-							/>
-							<input
-								class="abt-input grow"
-								aria-label="End label"
-								placeholder="At the end"
-								bind:value={part.end}
-							/>
+							{@render optional(
+								() => part.start,
+								(text) => (part.start = text),
+								`bar-${i}-start`,
+								"Start label",
+								"Optional, e.g. $0",
+							)}
+							{@render optional(
+								() => part.end,
+								(text) => (part.end = text),
+								`bar-${i}-end`,
+								"End label",
+								"Optional, e.g. {goal | money} goal",
+							)}
 						</div>
 						{#each part.ticks as tick, j (j)}
 							<div class="row">
@@ -465,7 +486,7 @@
 								{@render remove(`Remove tick ${j + 1}`, () => part.ticks.splice(j, 1))}
 							</div>
 						{/each}
-						{@render add("Add tick", () => part.ticks.push({ text: "", at: "" }))}
+						{@render add("Tick", () => part.ticks.push({ text: "", at: "" }))}
 					</div>
 				{:else if part.kind === "dots"}
 					<span class="field">Filled</span>
@@ -473,7 +494,7 @@
 						<ExprField
 							bind:value={part.filled}
 							label="Filled dots"
-							placeholder="DAY(TODAY())"
+							placeholder="e.g. DAY(TODAY())"
 							{names}
 							{queries}
 						/>
@@ -482,7 +503,7 @@
 							<ExprField
 								bind:value={part.total}
 								label="Total dots"
-								placeholder="31"
+								placeholder="e.g. 31"
 								{names}
 								{queries}
 							/>
@@ -500,17 +521,17 @@
 							<input
 								class="abt-input short"
 								aria-label="Part {j + 1} label"
-								placeholder="Label"
+								placeholder="e.g. Needs"
 								bind:value={piece.label}
 							/>
-							{@render slotField(piece.amount, `Part ${j + 1} amount`, 'QUERY("needs")')}
+							{@render slotField(piece.amount, `Part ${j + 1} amount`, 'e.g. QUERY("needs")')}
 							{#if part.parts.length > 2}
 								{@render remove(`Remove part ${j + 1}`, () => part.parts.splice(j, 1))}
 							{/if}
 						</div>
 					{/each}
 					<span></span>
-					{@render add("Add part", () => part.parts.push({ label: "", amount: emptySlot() }))}
+					{@render add("Part", () => part.parts.push({ label: "", amount: emptySlot() }))}
 				{/if}
 			</div>
 		</section>
@@ -540,6 +561,15 @@
 				><Plus size={14} />{option.label}</button
 			>
 		{/each}
+		{#if !model.values.length}
+			<button
+				type="button"
+				class="abt-btn abt-btn--sm"
+				title="Name a formula once, then use it in any field"
+				onclick={() => model.values.push({ name: "", expr: "" })}
+				><Plus size={14} />Named value</button
+			>
+		{/if}
 	</div>
 </div>
 
@@ -573,7 +603,7 @@
 		font-weight: 600;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: var(--color-pageText);
+		color: var(--abt-accent-text);
 	}
 	.field {
 		color: var(--abt-muted);
@@ -608,6 +638,9 @@
 	}
 	.name {
 		width: 110px; /* raw: a short name */
+		border-color: transparent;
+		background: var(--abt-selected-bg);
+		color: var(--abt-selected-fg);
 		font-family: ui-monospace, SFMono-Regular, Menlo, monospace; /* raw: code */
 	}
 	.short {
@@ -627,7 +660,11 @@
 	}
 	.add {
 		align-self: flex-start;
+		border: 1px dashed var(--abt-ink-5);
 		color: var(--abt-muted);
+	}
+	.builder :global(.abt-input::placeholder) {
+		color: var(--abt-subtle);
 	}
 	.adds {
 		display: flex;
