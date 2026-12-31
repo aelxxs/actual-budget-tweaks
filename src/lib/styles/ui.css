@@ -51,6 +51,7 @@
 	--abt-warning-2: color-mix(in srgb, var(--color-warningText) 16%, transparent);
 	--abt-warning-3: color-mix(in srgb, var(--color-warningText) 26%, transparent);
 	--abt-warning-4: color-mix(in srgb, var(--color-warningText) 40%, transparent);
+	--abt-notice-1: color-mix(in srgb, var(--color-noticeTextLight) 10%, transparent);
 	--abt-danger-1: color-mix(in srgb, var(--color-errorText) 10%, transparent);
 	--abt-danger-2: color-mix(in srgb, var(--color-errorText) 16%, transparent);
 	--abt-danger-3: color-mix(in srgb, var(--color-errorText) 26%, transparent);

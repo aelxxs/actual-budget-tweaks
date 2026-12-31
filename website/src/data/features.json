@@ -556,6 +556,18 @@
 				"experimental": false
 			},
 			{
+				"key": "highlight-future-transactions",
+				"type": "checkbox",
+				"defaultValue": false,
+				"platform": "desktop",
+				"label": "Highlight future transactions",
+				"description": "Tints transactions dated after today. Scheduled ones keep their Upcoming label.",
+				"icon": "calendar",
+				"group": null,
+				"writes": null,
+				"experimental": false
+			},
+			{
 				"key": "scheduled-date-order",
 				"type": "checkbox",
 				"defaultValue": false,

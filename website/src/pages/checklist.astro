@@ -18,6 +18,7 @@ const sections = [
     items: [
       { feature: "Side Panel", file: "src/features/core/side-panel/index.ts", selectors: ["div:has(> div:nth-child(4))", "nth-child(1..5)"], checks: ["Side panel renders alongside main content", "Panel doesn't overlap or break layout"] },
       { feature: "Spending Calendar", file: "src/features/workflows/spending-calendar/index.ts", selectors: ["a[href=\"/schedules\"]"], checks: ["Calendar renders in side panel", "Month and week views work", "Transaction data loads"] },
+      { feature: "Highlight Future Transactions", file: "src/features/readability/highlight-future-transactions.ts", selectors: ["data-testid=\"date\""], checks: ["Rows dated after today are tinted", "Scheduled rows are not tinted", "Dates read in the user's date format"] },
       { feature: "Dim Reconciled", file: "src/features/readability/dim-reconciled.ts", selectors: ["svg[viewBox=\"0 0 20 20\"]"], checks: ["Reconciled rows are dimmed", "Un-reconciled rows are normal"] },
       { feature: "Month cards: Light", file: "src/features/readability/budget-card-styling/index.ts", selectors: ["data-cellname*=\"object Object\"", "data-cellname*=\"!available-funds\""], checks: ["FlowBar renders on budget summary", "Amounts are correct"] },
       { feature: "Budget Row Height", file: "src/features/layout/budget-table-row-height/index.ts", selectors: ["budget-totals + div"], checks: ["Category rows resize correctly", "Group headers unaffected"] },
