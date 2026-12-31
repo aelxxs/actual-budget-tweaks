@@ -236,9 +236,9 @@ body {
 		height: 2.35rem;
 	}
 
-	/* consistent popups/modals */
+	/* consistent popups/modals; ABT's floating tools draw their own sidebar-coloured edge */
 	[role="tooltip"],
-	[role="dialog"],
+	[role="dialog"]:not([data-abt-tool]),
 	[data-placement]:not(:has([role="dialog"])) {
 		box-shadow: none;
 		border-radius: var(--border-radius);
