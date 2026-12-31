@@ -15,7 +15,7 @@
 	}: {
 		monthKey: string;
 		held: number;
-		/** What next month costs in full; null or 0 when it can't be worked out. */
+		/** New money next month needs; 0 when it's already funded, null when it can't be worked out. */
 		need: number | null;
 		/** A month before this one isn't budgeted yet, so its balances are only a projection. */
 		projected?: boolean;
@@ -42,7 +42,8 @@
 	const lastCovered = $derived(plan?.lastCovered ?? -1);
 	const covered = $derived(lastCovered >= 0);
 	const beyond = $derived(lastCovered - (SHOWN - 1));
-	const pct = $derived(need && need > 0 ? Math.floor((Math.max(0, held) / need) * 100) : 0);
+	// Short in money, not a share: next month's total includes whatever it assigned, savings too.
+	const short = $derived(need === null ? 0 : Math.max(0, need - Math.max(0, held)));
 </script>
 
 <Section title="Months ahead">
@@ -65,7 +66,7 @@
 		<div class="ends">
 			<span class="abt-skeleton" style:width="60%" style:height="10px"></span>
 		</div>
-	{:else if !need || need <= 0}
+	{:else if need === null}
 		<div class="abt-tab-overview-empty-row">{emptyText}</div>
 	{:else}
 		<div class="answer" data-state={covered ? "covered" : "short"}>
@@ -76,7 +77,8 @@
 				{:else if covered}
 					{monthName(monthKey, "long")} is covered
 				{:else}
-					{monthName(monthKey, "long")} is {pct}% funded
+					{monthName(monthKey, "long")} is
+					<span class="abt-privacy-number">{fmtMoney(short)}</span> short
 				{/if}
 			</span>
 			{#if beyond > 0}
@@ -96,14 +98,20 @@
 			{/each}
 		</div>
 		<div class="ends">
-			{#if covered}
+			{#if covered && need === 0}
+				{monthName(monthKey, "short")} is already funded
+				{#if held > 0}
+					· <span class="abt-privacy-number">{fmtMoney(held)}</span> held
+				{/if}
+			{:else if covered}
 				<span class="abt-privacy-number">{fmtMoney(need)}</span> for {monthName(monthKey, "short")}
 				{#if held > need}
 					· <span class="abt-privacy-number">{fmtMoney(held - need)}</span> left after
 				{/if}
 			{:else}
-				<span class="abt-privacy-number">{fmtMoney(Math.max(0, held))}</span> of
-				<span class="abt-privacy-number">{fmtMoney(need)}</span> for {monthName(monthKey, "short")}
+				<span class="abt-privacy-number">{fmtMoney(Math.max(0, held))}</span> held ·
+				<span class="abt-privacy-number">{fmtMoney(short)}</span> more needed for
+				{monthName(monthKey, "short")}
 			{/if}
 		</div>
 		{#if projected}

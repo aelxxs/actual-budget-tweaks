@@ -1,32 +1,32 @@
 <script lang="ts">
-	import { scrollLaidOutIntoView } from "@lib/dom/dom";
-	import CategoryIcon from "@lib/components/CategoryIcon.svelte";
+	import { cardsInRow } from "@features/workflows/budget-summary-row/state.svelte";
 	import { categoryIconUrl, useCategoryIcons } from "@lib/category-icons.svelte";
-	import { Check } from "@lucide/svelte";
+	import CategoryIcon from "@lib/components/CategoryIcon.svelte";
 	import Badge from "@lib/components/panel/Badge.svelte";
 	import Row from "@lib/components/panel/Row.svelte";
 	import Section from "@lib/components/panel/Section.svelte";
+	import { scrollLaidOutIntoView } from "@lib/dom/dom";
 	import { fmtMoney } from "@lib/format/currency";
-	import { addMonths, monthOf, parseMonth } from "@lib/format/months";
 	import { formatDayMonth, loadDatePrefs } from "@lib/format/date-format.svelte";
+	import { addMonths, monthOf, parseMonth } from "@lib/format/months";
+	import { Check } from "@lucide/svelte";
 	import { onMount } from "svelte";
-	import { cardsInRow } from "@features/workflows/budget-summary-row/state.svelte";
-	import { type LongGoalRow, templatePlanState } from "./state.svelte";
 	import { flip } from "svelte/animate";
 	import { fade, slide } from "svelte/transition";
 	import { type CardId, TEMPLATES_BAR, cardLabel } from "./cards";
+	import NextMonth from "./NextMonth.svelte";
 	import {
+		TO_BUDGET,
 		groupMoves,
 		heldForNextMonth,
-		TO_BUDGET,
 		netMoves,
-		touchesToBudget,
 		nextMonthGoalNeed,
+		touchesToBudget,
 		trendGap,
 		usesGoalTemplates,
 	} from "./overview";
-	import NextMonth from "./NextMonth.svelte";
 	import OverviewToolbar from "./OverviewToolbar.svelte";
+	import { type LongGoalRow, templatePlanState } from "./state.svelte";
 	import TabSkeleton from "./TabSkeleton.svelte";
 	import TrendChart from "./TrendChart.svelte";
 
@@ -310,7 +310,12 @@
 	{/snippet}
 
 	{#snippet nextMonthCard()}
-		{@const nextNeed = useGoalTemplates ? nextMonthGoalNeed(data) : coverageTarget}
+		<!-- 0 is a funded month, so recent spending of nothing is no answer rather than covered. -->
+		{@const nextNeed = useGoalTemplates
+			? nextMonthGoalNeed(data)
+			: coverageTarget && coverageTarget > 0
+				? coverageTarget
+				: null}
 		<NextMonth
 			monthKey={data.nextMonthKey}
 			held={heldForNextMonth(data)}
@@ -689,7 +694,7 @@
 							? ` through ${formatDayMonth(upcoming[upcoming.length - 1].date)}`
 							: ""}
 					</p>
-				{/if}
+				{/if} -->
 			{:else}
 				<div class="abt-tab-overview-empty-row">Nothing scheduled in the next 30 days</div>
 			{/if}

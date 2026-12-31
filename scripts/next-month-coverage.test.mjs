@@ -64,7 +64,8 @@ async function preview(rows) {
 	}
 	const module = await load("./next-month-coverage");
 	await module.evaluate();
-	return { total: await module.namespace.previewMonthTemplateTotal("2027-01", rows), calls };
+	const result = await module.namespace.previewMonthTemplates("2027-01", rows);
+	return { total: result?.remaining ?? null, target: result?.target ?? null, calls };
 }
 
 for (const [name, assigned, expected] of [
@@ -114,3 +115,26 @@ for (const invalid of [
 		assert.equal(total, null);
 	});
 }
+
+// A funded month needs nothing more but still has a plan; one whose templates ask nothing has none.
+test("target is what templates ask for, funded or not", async () => {
+	const { total, target } = await preview([
+		{ id: "rent", target: 10000, assigned: 10000 },
+		{ id: "food", target: 8000, assigned: 3000 },
+		{ id: "none", kinds: [], assigned: 9000 },
+	]);
+	assert.equal(total, 5000);
+	assert.equal(target, 18000);
+});
+
+test("fully funded templates keep their target", async () => {
+	const { total, target } = await preview([{ id: "rent", target: 10000, assigned: 10000 }]);
+	assert.equal(total, 0);
+	assert.equal(target, 10000);
+});
+
+test("templates asking nothing have no target", async () => {
+	const { total, target } = await preview([{ id: "goal", target: 0, assigned: 0 }]);
+	assert.equal(total, 0);
+	assert.equal(target, 0);
+});

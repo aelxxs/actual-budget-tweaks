@@ -209,7 +209,8 @@ export function nextMonthPlan(
 	const typical = d.recentAvgSpending;
 	return {
 		held: heldForNextMonth(d),
-		need: goalTemplates ? nextMonthGoalNeed(d) : typical,
+		// 0 would read as a funded month, so no history at all is no answer.
+		need: goalTemplates ? nextMonthGoalNeed(d) : typical > 0 ? typical : null,
 		later: goalTemplates
 			? (d.aheadTemplateNeeds ?? [])
 			: Array.from({ length: 11 }, () => typical ?? 0),

@@ -26,12 +26,9 @@ import {
 	startSnapshotAllVisible,
 	waitForQuiescence,
 } from "@lib/actual/templates/actual-data";
-import {
-	previewMonthTemplates,
-	previewMonthTemplateTotal,
-} from "@lib/actual/templates/next-month-coverage";
+import { previewMonthTemplates } from "@lib/actual/templates/next-month-coverage";
 import { type Category, createPriorityPlanner } from "@lib/actual/templates/priority-plan";
-import type { TemplateEntry } from "@lib/actual/templates/templates";
+import { isRemainderTemplate, type TemplateEntry } from "@lib/actual/templates/templates";
 import { watchDom } from "@lib/dom/dom-watcher";
 import { type Mounted, mountToPanelBody } from "@lib/dom/svelte";
 import { loadCurrency } from "@lib/format/currency";
@@ -58,6 +55,8 @@ import {
 	summarizeCategories,
 	summarizeIncome,
 	trendCellNames,
+	usualGap,
+	usualSpending,
 	trendMonths,
 	scheduleTimeline,
 	type SchedulePayment,
@@ -313,22 +312,30 @@ async function aheadTemplateNeeds(
 	stale: () => boolean,
 ): Promise<number[]> {
 	const need = nextMonthGoalNeed(d);
-	let spare = heldForNextMonth(d) - (need ?? 0);
-	if (!d.hasTemplates || need === null || need <= 0) {
+	if (!d.hasTemplates || need === null) {
 		return [];
 	}
+	let spare = heldForNextMonth(d) - need;
 	const needs: number[] = [];
 	let month = d.nextMonthKey;
 	while (spare > 0 && needs.length < AHEAD_MONTHS && !stale()) {
 		month = addMonths(month, 1);
-		const [remaining, cells] = await Promise.all([
-			previewMonthTemplateTotal(month, cats, templates),
-			readCells(monthToSheet(month), ["total-budgeted"]),
+		const [preview, cells] = await Promise.all([
+			previewMonthTemplates(month, cats, templates),
+			readCells(monthToSheet(month), [
+				"total-budgeted",
+				...(d.untemplatedUsual ?? []).map((c) => `budget-${c.id}`),
+			]),
 		]);
-		const n = remaining === null ? 0 : Math.abs(cells.get("total-budgeted") ?? 0) + remaining;
-		if (n <= 0) {
+		// Nothing planned that far ends the walk; a month whose templates are already funded needs
+		// nothing more and counts as covered.
+		if (!preview || preview.target <= 0) {
 			break;
 		}
+		const n =
+			Math.abs(cells.get("total-budgeted") ?? 0) +
+			preview.remaining +
+			usualGap(d.untemplatedUsual ?? [], cells);
 		needs.push(n);
 		spare -= n;
 	}
@@ -531,6 +538,12 @@ async function loadOverview(sheet: string): Promise<{
 	const monthKey = sheetToMonth(sheet) ?? "";
 	const months = trendMonths(monthKey);
 	const nextMonthKey = addMonths(monthKey, 1);
+	const templates = await loadTemplatesByCategoryId();
+	const untemplated = cats
+		.filter(
+			(c) => !c.is_income && !(templates.get(c.id) ?? []).some((e) => !isRemainderTemplate(e)),
+		)
+		.map((c) => c.id);
 
 	const [
 		cells,
@@ -538,9 +551,8 @@ async function loadOverview(sheet: string): Promise<{
 		payments,
 		pastCells,
 		nextCells,
-		nextMonthGoalTotal,
+		nextMonthPreview,
 		templatePreview,
-		templates,
 		moves,
 		goals,
 	] = await Promise.all([
@@ -560,12 +572,14 @@ async function loadOverview(sheet: string): Promise<{
 		),
 		tracking
 			? Promise.resolve(new Map<string, number>())
-			: readCells(monthToSheet(nextMonthKey), ["total-budgeted"]),
-		tracking ? Promise.resolve(null) : previewMonthTemplateTotal(nextMonthKey, cats),
+			: readCells(monthToSheet(nextMonthKey), [
+					"total-budgeted",
+					...untemplated.map((id) => `budget-${id}`),
+				]),
+		tracking ? Promise.resolve(null) : previewMonthTemplates(nextMonthKey, cats),
 		// Goal cells can't tell what's left: they fill once templates run, and Actual can set them
 		// without budgeting anything (actualbudget/actual#9304).
 		previewMonthTemplates(monthKey, cats),
-		loadTemplatesByCategoryId(),
 		loadMonthMoves(monthKey).catch(() => []),
 		loadGoalAmounts(),
 	]);
@@ -574,6 +588,7 @@ async function loadOverview(sheet: string): Promise<{
 	const totalBudgeted = Math.abs(cells.get("total-budgeted") ?? 0);
 	const trend = buildTrend(months, [...pastCells, cells], cats, tracking);
 	const categorySummary = summarizeCategories(cats, cells, goals);
+	const untemplatedUsual = usualSpending(untemplated, pastCells);
 
 	const data: OverviewData = {
 		sheet,
@@ -596,7 +611,10 @@ async function loadOverview(sheet: string): Promise<{
 		trend,
 		nextMonthKey,
 		nextMonthBudgeted: Math.abs(nextCells.get("total-budgeted") ?? 0),
-		nextMonthGoalTotal,
+		nextMonthGoalTotal: nextMonthPreview?.remaining ?? null,
+		nextMonthGoalTarget: nextMonthPreview?.target ?? null,
+		untemplatedUsual,
+		nextMonthUntemplated: usualGap(untemplatedUsual, nextCells),
 		recentAvgSpending: recentAverageSpending(trend, totalBudgeted),
 		templateRemaining: templatePreview?.remaining ?? null,
 		templateToApply: templatePreview?.onApply ?? null,

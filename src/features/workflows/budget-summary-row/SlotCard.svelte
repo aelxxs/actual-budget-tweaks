@@ -295,10 +295,11 @@
 				{:else if ahead}
 					{@const covered = ahead.lastCovered >= 0}
 					<span class="sr__row">
-						<span class="sr__value abt-num">
+						<!-- Short in money, not a share: next month's total includes savings it assigned. -->
+						<span class="sr__value abt-num" class:abt-privacy-number={!covered}>
 							{covered
 								? monthName(ahead.months[ahead.lastCovered].key, true)
-								: `${Math.round(ahead.months[0].fill * 100)}%`}
+								: fmtMoney(plan!.need! - Math.max(0, plan!.held))}
 						</span>
 						<span class="sr__strip" class:is-short={!covered}>
 							{#each ahead.months.slice(0, 6) as month (month.key)}
@@ -310,10 +311,7 @@
 						{#if covered}
 							<span class="abt-privacy-number">{fmtMoney(plan!.held)}</span> held
 						{:else}
-							<span class="abt-privacy-number"
-								>{fmtMoney(plan!.need! - Math.max(0, plan!.held))}</span
-							>
-							short for {monthName(ahead.months[0].key)}
+							Short for {monthName(ahead.months[0].key)}
 						{/if}
 					</span>
 				{:else}
@@ -443,7 +441,7 @@
 		runwayPreview={ahead && !aheadLoading
 			? ahead.lastCovered >= 0
 				? monthName(ahead.months[ahead.lastCovered].key, true)
-				: `${Math.round(ahead.months[0].fill * 100)}%`
+				: `${fmtMoney(plan!.need! - Math.max(0, plan!.held))} short`
 			: null}
 		current={id}
 		start={menuStart}

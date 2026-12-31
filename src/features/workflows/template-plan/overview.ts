@@ -1,16 +1,16 @@
-import type { GoalDefEntry, Schedule } from "@lib/types/actual-schema";
-import { addMonths, currentMonth, isoDate, parseMonth } from "@lib/format/months";
-import { amountToCents } from "@lib/format/currency";
-import type { TemplateEntry } from "@lib/actual/templates/templates";
-import type { Category } from "@lib/actual/templates/priority-plan";
 import type { BudgetMove } from "@lib/actual/budget-moves";
 import { scheduleAmount, scheduleAmountText } from "@lib/actual/schedules";
+import type { Category } from "@lib/actual/templates/priority-plan";
+import type { TemplateEntry } from "@lib/actual/templates/templates";
+import { amountToCents } from "@lib/format/currency";
+import { addMonths, currentMonth, isoDate, parseMonth } from "@lib/format/months";
+import type { GoalDefEntry, Schedule } from "@lib/types/actual-schema";
 import type {
 	LongGoalRow,
 	MonthTrend,
 	OverviewCategoryRow,
-	OverviewIncome,
 	OverviewData,
+	OverviewIncome,
 	OverviewSchedule,
 } from "./state.svelte";
 
@@ -204,6 +204,8 @@ type CoverageInputs = Pick<
 	| "templateRemaining"
 	| "nextMonthBudgeted"
 	| "nextMonthGoalTotal"
+	| "nextMonthGoalTarget"
+	| "nextMonthUntemplated"
 	| "trend"
 >;
 
@@ -218,11 +220,43 @@ export function usesGoalTemplates(d: Pick<OverviewData, "hasTemplates" | "budget
 	return d.hasTemplates && d.budgetType === "envelope";
 }
 
-/** Next month's need by its goal templates; null when they couldn't be previewed. */
+/** What each category usually spends, from the months given: the last three, or fewer. */
+export function usualSpending(ids: string[], pastCells: Cells[]): { id: string; usual: number }[] {
+	const recent = pastCells.slice(-3);
+	return ids
+		.map((id) => ({
+			id,
+			usual: Math.round(
+				recent.reduce((sum, c) => sum + Math.max(0, -(c.get(`sum-amount-${id}`) ?? 0)), 0) /
+					(recent.length || 1),
+			),
+		}))
+		.filter((c) => c.usual > 0);
+}
+
+/** What those categories usually spend beyond what a month has already assigned them. */
+export function usualGap(usual: { id: string; usual: number }[], cells: Cells): number {
+	return usual.reduce(
+		(sum, c) => sum + Math.max(0, c.usual - (cells.get(`budget-${c.id}`) ?? 0)),
+		0,
+	);
+}
+
+/**
+ * Next month's need for new money: what's assigned there (net, so moves between categories cancel
+ * out), what its templates still need, and what categories without templates usually spend beyond
+ * what they're assigned. 0 when that's all funded, which is covered; null when it can't be worked out.
+ */
 export function nextMonthGoalNeed(d: CoverageInputs): number | null {
-	return d.nextMonthGoalTotal === null
-		? null
-		: d.nextMonthBudgeted + d.nextMonthGoalTotal || typicalMonth(d.trend);
+	if (d.nextMonthGoalTotal === null) {
+		return null;
+	}
+	const need = d.nextMonthBudgeted + d.nextMonthGoalTotal + (d.nextMonthUntemplated ?? 0);
+	if (need > 0 || (d.nextMonthGoalTarget ?? 0) > 0) {
+		return need;
+	}
+	const typical = typicalMonth(d.trend);
+	return typical > 0 ? typical : null;
 }
 
 /** A transaction Actual posted for, or linked to, a schedule. */
@@ -459,18 +493,18 @@ interface Runway {
 	lastCovered: number;
 }
 
-/** Spends what's held month by month from `monthKey`, each against its own need. */
+/**
+ * Spends what's held month by month from `monthKey`, each against its own need. A need of 0 is a
+ * month already funded: covered, and nothing is spent on it.
+ */
 export function runway(monthKey: string, held: number, needs: number[], shown = 6): Runway | null {
-	if (!needs.length || needs[0] <= 0) {
+	if (!needs.length) {
 		return null;
 	}
 	const months: RunwayMonth[] = [];
 	let left = Math.max(0, held);
 	for (const [i, n] of needs.entries()) {
-		if (n <= 0) {
-			break;
-		}
-		months.push({ key: addMonths(monthKey, i), fill: Math.min(1, left / n) });
+		months.push({ key: addMonths(monthKey, i), fill: n > 0 ? Math.min(1, left / n) : 1 });
 		left = Math.max(0, left - n);
 	}
 	while (months.length < shown) {

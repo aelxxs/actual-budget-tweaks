@@ -1,6 +1,6 @@
 import type { BudgetMove } from "@lib/actual/budget-moves";
-import { type CardId, type CardLayout, TEMPLATES_BAR, defaultLayout } from "./cards";
 import type { BreakdownSummary, PriorityCache } from "@lib/actual/templates/priority-plan";
+import { type CardId, type CardLayout, TEMPLATES_BAR, defaultLayout } from "./cards";
 
 // ── Overview tab ──────────────────────────────────────────────────
 export interface MonthTrend {
@@ -88,6 +88,12 @@ export interface OverviewData {
 	/** Already assigned in next month. */
 	nextMonthBudgeted: number;
 	nextMonthGoalTotal: number | null;
+	/** What next month's templates ask for in all, funded or not; null when they couldn't be previewed. */
+	nextMonthGoalTarget: number | null;
+	/** What categories without templates usually spend, by category, from the months before this one. */
+	untemplatedUsual: { id: string; usual: number }[];
+	/** The part of that next month hasn't assigned yet. */
+	nextMonthUntemplated: number;
 	/** Template funding still missing this month (what Apply would add); null if unknown. */
 	templateRemaining: number | null;
 	/** The part of it Apply would assign: Apply skips categories that already have money. */

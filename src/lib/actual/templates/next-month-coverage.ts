@@ -8,19 +8,11 @@ const log = createLogger("template-plan");
 
 const CONCURRENCY = 8;
 
-/** Preview remaining template funding after the requested month's assignments. */
-export async function previewMonthTemplateTotal(
-	month: string,
-	categories: { id: string }[],
-	templates?: Map<string, TemplateEntry[]>,
-): Promise<number | null> {
-	return (await previewMonthTemplates(month, categories, templates))?.remaining ?? null;
-}
-
 /**
- * What templates still need this month (`remaining`), and how much of it Apply would assign
- * (`onApply`, per category in `applied`): Apply skips categories that already have money
- * assigned, unlike Overwrite.
+ * What templates still need this month (`remaining`), how much of it Apply would assign
+ * (`onApply`, per category in `applied`: Apply skips categories that already have money
+ * assigned, unlike Overwrite), and what they ask for in all (`target`), so funded templates can
+ * be told from templates asking nothing.
  */
 export async function previewMonthTemplates(
 	month: string,
@@ -30,6 +22,7 @@ export async function previewMonthTemplates(
 ): Promise<{
 	remaining: number;
 	onApply: number;
+	target: number;
 	applied: { id: string; amount: number }[];
 } | null> {
 	try {
@@ -37,6 +30,7 @@ export async function previewMonthTemplates(
 		let remaining = 0;
 		let onApply = 0;
 		const applied: { id: string; amount: number }[] = [];
+		let target = 0;
 		// Bound bridge traffic for budgets with many categories.
 		for (let start = 0; start < categories.length; start += CONCURRENCY) {
 			const amounts = await Promise.all(
@@ -46,7 +40,7 @@ export async function previewMonthTemplates(
 						.filter((entry) => !isRemainderTemplate(entry))
 						.map((entry) => entry.engineTemplate);
 					if (templates.length === 0) {
-						return { id, need: 0, assigned: 0 };
+						return { id, need: 0, assigned: 0, asked: 0 };
 					}
 					const [result, assignedCell] = await Promise.all([
 						send("budget/dry-run-category-template", {
@@ -70,18 +64,24 @@ export async function previewMonthTemplates(
 					}
 					// The preview is the final assignment, not an additional amount.
 					// Clamp each category so excess cannot cover a different goal.
-					return { id, need: Math.max(0, result.budgeted - assigned), assigned };
+					return {
+						id,
+						need: Math.max(0, result.budgeted - assigned),
+						assigned,
+						asked: Math.max(0, result.budgeted),
+					};
 				}),
 			);
-			for (const { id, need, assigned } of amounts) {
+			for (const { id, need, assigned, asked } of amounts) {
 				remaining += need;
+				target += asked;
 				if (assigned === 0 && need > 0) {
 					onApply += need;
 					applied.push({ id, amount: need });
 				}
 			}
 		}
-		return { remaining, onApply, applied };
+		return { remaining, onApply, target, applied };
 	} catch (error) {
 		log.warn("next-month template preview failed", error);
 		// Never present a partial target or silently fall back to applied goals.
