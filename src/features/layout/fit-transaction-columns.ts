@@ -32,6 +32,7 @@ const FILL_COLUMN = "notes";
 /** How far a text column may shrink when the window is too narrow for every value. */
 const SHRINK_FLOOR = 48;
 const FILL_MIN = 80;
+const ICON_MAX = 24;
 
 /** The widest value seen per column on this table; it only grows, so scrolling never jiggles it. */
 let widths = new Map<FitColumn, number>();
@@ -42,7 +43,7 @@ let widths = new Map<FitColumn, number>();
 let pending: Map<FitColumn, number> | null = null;
 let header: HTMLElement | null = null;
 let path = "";
-/** Rows already measured, with the text they had then; virtualized rows are reused with new text. */
+/** Rows already measured, with what they held then; virtualized rows are reused with new text. */
 let measured = new WeakMap<Element, string>();
 
 const cellSelector = `:root[${ROOT_ATTR}] :is(${TRANSACTION_HEADER}, ${TRANSACTION_TABLE} ${ROW}) >`;
@@ -79,8 +80,16 @@ function neededWidth(cell: HTMLElement): number {
 	const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
 	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 		let rect: DOMRect;
-		if (node instanceof SVGSVGElement || node instanceof HTMLImageElement) {
-			rect = node.getBoundingClientRect();
+		// Small childless elements too, such as the dot Category colors puts before a name; larger
+		// ones are placeholders.
+		const leaf =
+			node instanceof SVGSVGElement ||
+			node instanceof HTMLImageElement ||
+			(node instanceof HTMLElement &&
+				node.childNodes.length === 0 &&
+				node.getBoundingClientRect().width <= ICON_MAX);
+		if (leaf) {
+			rect = (node as Element).getBoundingClientRect();
 		} else if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
 			range.selectNodeContents(node);
 			rect = range.getBoundingClientRect();
@@ -152,7 +161,8 @@ function onDom(): void {
 	const grown = new Set<FitColumn>();
 	let sawTransaction = false;
 	for (const row of [found, ...document.querySelectorAll(`${TRANSACTION_TABLE} ${ROW}`)]) {
-		const text = row.textContent ?? "";
+		// Elements counted too: a dot or icon another tweak adds changes no text.
+		const text = `${row.getElementsByTagName("*").length}|${row.textContent ?? ""}`;
 		if (measured.get(row) === text) {
 			continue;
 		}
