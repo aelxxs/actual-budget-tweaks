@@ -9,6 +9,7 @@ export const BUILTIN_TOOLS: BuiltinTool[] = [
 	{ id: "calculator", label: "Calculator", icon: "svg:calc" },
 	{ id: "currency-converter", label: "Currency Converter", icon: "svg:convert" },
 	{ id: "interest-calculator", label: "Interest Calculator", icon: "svg:interest" },
+	{ id: "note", label: "Note", icon: "svg:note" },
 ];
 
 export const BUILTIN_WIDGETS: BuiltinWidget[] = [

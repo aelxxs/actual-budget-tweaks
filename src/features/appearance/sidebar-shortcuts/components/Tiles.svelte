@@ -23,6 +23,7 @@
 	} from "../rows";
 	import type { Shortcut, WidgetId } from "../types";
 	import InlineWidget from "./InlineWidget.svelte";
+	import { tooltip } from "@features/workflows/sidebar/actions/tooltip.svelte";
 
 	type TilesProps = {
 		items: Shortcut[];
@@ -37,6 +38,8 @@
 		trailing?: Snippet;
 		/** Whether `trailing` draws anything, so it isn't given room when it doesn't. */
 		hasTrailing?: boolean;
+		/** Text shown on hover, by the shortcut's url, such as what a note says. */
+		previews?: Record<string, string>;
 	};
 
 	const {
@@ -49,7 +52,21 @@
 		onActivate,
 		trailing,
 		hasTrailing = false,
+		previews = {},
 	}: TilesProps = $props();
+
+	const PREVIEW_MAX = 280;
+	function previewOf(shortcut: Shortcut): string {
+		const text = mode === "bar" ? previews[shortcut.url] : undefined;
+		if (text === undefined) {
+			return "";
+		}
+		const trimmed = text.trim();
+		if (!trimmed) {
+			return `${shortcut.label}: empty`;
+		}
+		return trimmed.length > PREVIEW_MAX ? `${trimmed.slice(0, PREVIEW_MAX)}…` : trimmed;
+	}
 
 	const COLORS = [
 		[139, 92, 246],
@@ -69,6 +86,7 @@
 		"svg:interest": icon("interest", { size: 18 }),
 		"svg:calendar": icon("calendar", { size: 18 }),
 		"svg:rsu": icon("rsu", { size: 18 }),
+		"svg:note": icon("stickyNote", { size: 18 }),
 	};
 
 	function colorVars(idx: number, hoverable: boolean): string {
@@ -524,6 +542,7 @@
 			onkeydown={mode === "edit" ? (e: KeyboardEvent) => onEditKey(idx, e) : undefined}
 			onfocus={() => (focusedId = shortcut.id)}
 			onblur={() => (focusedId = null)}
+			use:tooltip={{ text: previewOf(shortcut), placement: "right" }}
 			animate:slide={{ duration: dragId === shortcut.id ? 0 : FLIP_MS }}
 			in:scale={{ start: 0.8, duration: animateIn ? 180 : 0 }}
 		>

@@ -12,7 +12,7 @@ export interface Shortcut {
 	config?: Record<string, string>;
 }
 
-export type ToolId = "calculator" | "currency-converter" | "interest-calculator";
+export type ToolId = "calculator" | "currency-converter" | "interest-calculator" | "note";
 export type WidgetId = "stock-tracker" | "upcoming-schedules" | "rsu-tracker";
 
 export interface BuiltinTool {

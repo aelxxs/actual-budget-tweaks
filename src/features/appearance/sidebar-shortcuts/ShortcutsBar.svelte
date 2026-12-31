@@ -8,6 +8,7 @@
 	import { lastShown, rememberShown } from "@lib/last-shown";
 	import { sidebarShortcutsAddTile } from ".";
 	import Tiles from "./components/Tiles.svelte";
+	import { loadNote, watchNote } from "./note";
 	import { closeTool, isToolOpen, openTool } from "./open-tool";
 	import { loadShortcuts, saveShortcuts, watchShortcuts } from "./store";
 	import type { Shortcut, ToolId } from "./types";
@@ -48,6 +49,19 @@
 		};
 	});
 
+	// Only read while a Note tile is pinned, for its preview on hover.
+	const hasNote = $derived(shortcuts.some((s) => s.type === "tool" && s.url === "note"));
+	let note = $state<string | undefined>(undefined);
+	$effect(() => {
+		const id = budgetId;
+		if (!id || !hasNote) {
+			note = undefined;
+			return;
+		}
+		void loadNote(id).then((text) => (note = text));
+		return watchNote(id, (text) => (note = text));
+	});
+
 	function save(items: Shortcut[]) {
 		shortcuts = items;
 		rememberShown("sidebar-shortcuts", items);
@@ -81,6 +95,7 @@
 		onRemove={(id) => save(shortcuts.filter((s) => s.id !== id))}
 		onActivate={handleClick}
 		hasTrailing={showAddTile || shortcuts.length === 0}
+		previews={note === undefined ? {} : { note }}
 	>
 		{#snippet trailing()}
 			{#if showAddTile || shortcuts.length === 0}

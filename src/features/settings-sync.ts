@@ -59,6 +59,7 @@ const BUDGET_SCOPED: BudgetScoped[] = [
 	perBudgetKey("experimental-sidebar-group-sections"),
 	perBudgetKey("experimental-sidebar-account-order"),
 	perBudgetKey("abt-sidebar-shortcuts"),
+	perBudgetKey("abt-shortcut-note"),
 	// Card layouts: each budget its own, and on a shared budget each person their own.
 	perBudgetKey("insights-cards", true),
 	perBudgetKey("summary-slots", true),

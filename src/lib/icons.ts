@@ -281,6 +281,11 @@ const DRAWN = {
 		strokeWidth: 1.5,
 		body: '<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="10" y2="10"/><line x1="14" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="10" y2="14"/><line x1="14" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="16" y2="18"/>',
 	},
+	stickyNote: {
+		viewBox: "0 0 24 24",
+		strokeWidth: 1.5,
+		body: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/><line x1="7" y1="12" x2="14" y2="12"/><line x1="7" y1="16" x2="12" y2="16"/>',
+	},
 	stock: {
 		viewBox: "0 0 24 24",
 		strokeWidth: 1.5,

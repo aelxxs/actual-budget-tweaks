@@ -31,6 +31,7 @@
 		"svg:interest": "interest",
 		"svg:calendar": "calendar",
 		"svg:rsu": "rsu",
+		"svg:note": "stickyNote",
 	};
 
 	const DESCRIPTIONS: Record<string, string> = {
@@ -38,6 +39,7 @@
 		calculator: "Quick math without leaving Actual",
 		"currency-converter": "Convert between currencies",
 		"interest-calculator": "See how savings grow with interest",
+		note: "A note to keep open beside the page",
 		"stock-tracker": "Live price for one ticker",
 		"rsu-tracker": "What your vesting shares are worth",
 		"upcoming-schedules": "Scheduled payments coming up",

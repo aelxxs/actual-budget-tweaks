@@ -4,6 +4,7 @@
 	import Calculator from "../tools/Calculator.svelte";
 	import CurrencyConverter from "../tools/CurrencyConverter.svelte";
 	import InterestCalculator from "../tools/InterestCalculator.svelte";
+	import Note from "../tools/Note.svelte";
 	import type { ToolId } from "../types";
 
 	const {
@@ -112,6 +113,8 @@
 		<CurrencyConverter {onClose} />
 	{:else if toolId === "interest-calculator"}
 		<InterestCalculator {onClose} />
+	{:else if toolId === "note"}
+		<Note />
 	{/if}
 </div>
 

@@ -56,6 +56,7 @@
 		Search,
 		Settings,
 		Settings2,
+		StickyNote,
 		Tag,
 		ToggleRight,
 		Users,
@@ -107,6 +108,7 @@
 		calculator: Calculator,
 		"currency-converter": ArrowLeftRight,
 		"interest-calculator": Percent,
+		note: StickyNote,
 	};
 
 	// Each of these is a real dispatch/navigate call, verified against Actual's
