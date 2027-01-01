@@ -547,6 +547,13 @@ button[data-abt-btn][data-abt-btn]:disabled {
 	transition: border-color 0.1s;
 }
 
+/* Windows draws an open select's list on white unless its options say otherwise, and they
+   inherit the theme's text color, so dark themes showed light text on white (#95). */
+:is(select.abt-input, select.abt-select-arrow) :is(option, optgroup) {
+	background-color: var(--color-formInputBackground, var(--abt-panel-surface));
+	color: var(--color-formInputText, var(--abt-ink));
+}
+
 /* Native select arrows sit flush with the edge in Chrome. This draws the chevron the other
    dropdowns use, as two diagonal strokes, so it takes the theme's ink. */
 select.abt-input,

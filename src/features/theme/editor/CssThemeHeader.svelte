@@ -85,6 +85,10 @@
 		color: var(--color-formInputText);
 		cursor: pointer;
 	}
+	.creator-header__mode :global(option) {
+		background-color: var(--color-formInputBackground);
+		color: var(--color-formInputText);
+	}
 
 	.creator-header__actions {
 		display: flex;
